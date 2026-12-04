@@ -19,10 +19,12 @@ default; refuses on a dirty tree; does nothing if HEAD already has a tag for tha
 | `README.md` | deliverable: how to install, run and test the tool *(empty; filled in as slices land)* |
 | `make-fixture.sh` | builds the test repo: `./make-fixture.sh <dir> [base\|hotfix\|prerelease]`. A verbatim copy of the script supplied with the brief, committed so tests and CI can run it; don't edit it |
 | `docs/adr/` | design decisions; `README.md` is the index, copy `template.md` |
-| `docs/plan.md` | the approved plan and its slices *(not yet created: written after the plan is approved)* |
+| `docs/plan.md` | the approved plan and its slices (S0–S5) |
+| `hermes/` | the tool: `cli.py`, `app.py`, `core/`, `git.py` *(created from S1)* |
+| `tests/` | `support/gitenv.py` (isolated git env, fixture builder, CLI runner), `acceptance/`, `git/`, `unit/` |
 | `AI-USAGE.md` | deliverable about how AI was used; has a running log *(not yet created)* |
 | `docs/diary.md` | the human's detailed work diary, written in English *(not yet created; the human owns it, don't write to it unless asked)* |
-| `scripts/export-transcripts.sh` | copies Claude Code transcripts into `ai-transcripts/` *(not yet created)* |
+| `scripts/export-transcripts.sh` | copies Claude Code transcripts into `ai-transcripts/` |
 | `.claude/` | `agents/reviewer.md` subagent, `skills/adr/` skill |
 | `/fixture/`, `ai-transcripts/` | gitignored; tests must not use `fixture/`, transcripts are reviewed by hand before sharing |
 
@@ -43,14 +45,17 @@ create it as a side effect of other work.
 
 ## Commands
 
-These are settled in the plan and recorded here once they exist. Until then, there is no test
-command, and "tests pass" can't be claimed.
+Run these from the repository root. "Tests pass" means this command printed `OK` and ran more
+than zero tests.
 
 | What | Command |
 |---|---|
-| Run all tests | *not yet decided* |
-| Lint | *not yet decided* |
+| Run all tests | `python3 -m unittest discover -s tests -t . -v` (stdlib only, ADR 0001) |
+| Run one suite | `python3 -m unittest discover -s tests/acceptance -t . -v` (or `tests/git`, `tests/unit`) |
+| Lint | none in the time box (stretch: ruff) |
+| Run the tool | `python3 -m hermes <command> <component>` from inside the target repo, with this repo on `PYTHONPATH` |
 | Build a fixture by hand | `./make-fixture.sh fixture [base\|hotfix\|prerelease]` |
+| Export AI transcripts | `scripts/export-transcripts.sh` (writes to the gitignored `ai-transcripts/`) |
 
 
 ## Architecture
@@ -73,11 +78,9 @@ Dependencies point down only. The package names are a proposal, to be settled in
 1. Components are the directories under `components/` in the **git tree at HEAD**, not on disk.
 2. **Commits are attributed to components by the paths they change, never by their scope.**
    One commit can belong to several components.
-3. The current version comes from the component's **annotated** tags **reachable from HEAD**
-   only. With no tag it is `0.0.0`. Several components' tags can sit on the same commit.
-   Whether "most recent" means the highest reachable semver or the nearest tag in the history
-   is still an open question (see `docs/adr/README.md`); the working assumption is highest
-   semver.
+3. The current version is the **highest semver** among the component's **annotated** tags
+   **reachable from HEAD** (ADR 0002). With no tag it is `0.0.0`. Several components' tags can
+   sit on the same commit.
 4. Breaking = `!` after the type or scope, or a `BREAKING CHANGE:` / `BREAKING-CHANGE:` footer
    (the Conventional Commits spec treats the two footer spellings as the same).
    Breaking means major, `feat` means minor, `fix` means patch, and the largest bump wins.
@@ -85,13 +88,64 @@ Dependencies point down only. The package names are a proposal, to be settled in
 5. Commit messages that aren't Conventional Commits are skipped, with a warning on **stderr**;
    stdout must stay usable in scripts.
 6. Compare versions with real semver precedence (`rc.10` is greater than `rc.2`).
-7. Behaviour the brief leaves open is decided in ADRs. Open questions are listed in
-   `docs/adr/README.md` (dirty tree, changelog layout, `release` with nothing to release,
-   bumping after a prerelease). When the code reaches one with no accepted ADR yet, stop
-   and propose one; don't decide it silently in code. Once an ADR is accepted, follow it;
-   don't re-decide.
+7. Behaviour the brief leaves open is decided in ADRs 0001–0006 (`docs/adr/`): test runner,
+   current version, dirty tree, changelog layout, `release` with nothing to release, bumping
+   after a prerelease. Follow them; don't re-decide. A question with no ADR: stop and propose
+   one; don't decide it silently in code.
+8. Exit codes: `0` success (including `none`, "already released", "nothing to release"); `1`
+   refused or git failed (dirty tree, shallow clone, tag exists elsewhere); `2` usage error
+   (unknown component, not a git repo, bad arguments).
 
-The expected results for the fixture scenarios live in the integration tests, which are the single source of truth for them.
+The expected results for the fixture scenarios live in the acceptance tests, which are the single source of truth for them.
+
+## Git pitfalls
+
+The tool is only as right as its reading of git history. Each item has a test in `tests/git/`
+or `tests/acceptance/`; add one when you add a pitfall.
+
+1. **Annotated tags only.** `git tag --merged` also lists lightweight tags. Use
+   `git for-each-ref --merged=HEAD --format='%(objecttype) %(refname:strip=2) %(*objectname)' 'refs/tags/<c>/v*'`
+   and keep rows whose object type is `tag`. `%(*objectname)` is the commit the tag peels to.
+2. **Reachable from HEAD only.** Always filter with `--merged=HEAD`. A tag on another branch is
+   not the current version (hotfix scenario: `core/v2.0.0` sits on main, HEAD is on
+   `release/core-1.x`, so the answer is `1.4.1`).
+3. **Parse tag names; don't trust the glob.** `core/v*` also matches `core/vnext` or `core/v1.2`.
+   Parse the part after `<c>/v` with a strict semver regex and skip anything that doesn't match.
+   Never sort with git's `version:refname`: its prerelease order is not semver precedence.
+4. **Pathspecs end with a slash.** Use `-- components/core/`; `components/core` would also match
+   `components/core-utils`. Run every git command from the repo top
+   (`git rev-parse --show-toplevel`, then `git -C <top>`), so the tool works from a subdirectory.
+5. **Commit range and history simplification.** Use `<tag-commit>..HEAD`, or `HEAD` when there
+   is no tag. Add `--full-history --no-merges`: default simplification can hide side-branch
+   commits whose change was overwritten in a merge, and merge messages ("Merge pull request…")
+   are not Conventional Commits and would only add warnings.
+6. **Machine-readable output only.** Use explicit formats such as `--format=%h%x1f%B%x1e`,
+   `status --porcelain=v1 -z` and plumbing commands. Never parse output meant for humans, which
+   changes with locale, config and git version. Read the full message (`%B`), not the subject
+   (`%s`), or the `BREAKING CHANGE:` footer is lost. Strip `\r` (CRLF messages). Decode as
+   UTF-8 with `errors="replace"`.
+7. **Components come from HEAD's tree, not the disk.** Use
+   `git ls-tree -d --name-only HEAD components/`. Git doesn't track empty directories, and a
+   folder deleted at HEAD can still be on disk.
+8. **Dirty tree means tracked changes, staged or unstaged** (ADR 0003). Use
+   `git status --porcelain=v1 -z --untracked-files=no`.
+9. **Idempotent release.** Before tagging, check `git tag --points-at HEAD` for an annotated tag
+   of that component. If the version tag already exists on *another* commit, that's an error
+   (exit 1) with a clear message, not a skip, and not git's raw error.
+10. **Shallow or tagless CI clones** look like "never released" and silently give wrong
+    versions. Fail on `git rev-parse --is-shallow-repository` = `true`. CI must check out
+    with `fetch-depth: 0` (which also fetches tags).
+11. **Detached HEAD is normal** in CI. Never require or print a branch name.
+12. **Isolate git config in tests.** The developer's global config (`tag.gpgSign`, `core.abbrev`,
+    hooks, `init.defaultBranch`, identity) changes results. `tests/support/gitenv.py` points
+    `GIT_CONFIG_GLOBAL`/`GIT_CONFIG_SYSTEM` at an empty file (not `/dev/null`, which Windows
+    lacks) and fixes identity and dates. The tool itself respects the user's config, but
+    `release --apply` needs a committer identity; if git can't find one, say so clearly.
+13. **Short hashes are stable only in the fixture.** `make-fixture.sh` fixes identity and dates,
+    so hashes like `60d871e` are safe to assert in acceptance tests. Commits a test adds itself
+    are not; look those up with `git rev-parse --short`.
+14. **Windows.** Run the fixture as `bash make-fixture.sh` (no shebang support). Git prints
+    paths with `/` on every platform. `.sh` files keep LF endings (`.gitattributes`).
 
 ## How we work
 
