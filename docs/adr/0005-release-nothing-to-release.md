@@ -1,6 +1,6 @@
 # 0005. `release` with nothing to release reports it and exits 0
 
-Status: proposed
+Status: accepted
 Date: 2026-12-04
 
 ## Context

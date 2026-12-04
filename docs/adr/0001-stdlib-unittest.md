@@ -1,6 +1,6 @@
 # 0001. Tests use the standard library's unittest, with no third-party dependencies
 
-Status: proposed
+Status: accepted
 Date: 2026-12-04
 
 ## Context

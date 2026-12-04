@@ -1,6 +1,6 @@
 # 0004. Changelog layout
 
-Status: proposed
+Status: accepted
 Date: 2026-12-04
 
 ## Context

@@ -1,6 +1,6 @@
 # 0002. The current version is the highest semver among annotated tags reachable from HEAD
 
-Status: proposed
+Status: accepted
 Date: 2026-12-04
 
 ## Context

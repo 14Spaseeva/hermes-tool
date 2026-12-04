@@ -1,6 +1,6 @@
 # 0006. A bump after a prerelease finalises it when it fits inside the prerelease's target
 
-Status: proposed
+Status: accepted
 Date: 2026-12-04
 
 ## Context
