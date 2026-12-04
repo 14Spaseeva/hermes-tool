@@ -11,7 +11,7 @@ from pathlib import Path
 
 from hermes import app
 from hermes.core.versioning import ReleasePlan
-from hermes.git import GitError, NotARepository, SubprocessGit
+from hermes.git import EmptyRepository, GitError, NotARepository, SubprocessGit
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -47,14 +47,15 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     # Commit descriptions can be any language; don't let a Windows console code page decide.
+    # "\n" newlines so `v=$(hermes next-version core)` has no trailing \r on Windows.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8")
+            stream.reconfigure(encoding="utf-8", newline="\n")
     args = _parser().parse_args(argv)  # exits with 2 on bad arguments
     try:
         git = SubprocessGit.discover(Path.cwd())
         return args.handler(git, args)
-    except (NotARepository, app.UnknownComponent) as error:
+    except (NotARepository, EmptyRepository, app.UnknownComponent) as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_USAGE
     except GitError as error:

@@ -112,8 +112,11 @@ or `tests/acceptance/`; add one when you add a pitfall.
 3. **Parse tag names; don't trust the glob.** `core/v*` also matches `core/vnext` or `core/v1.2`.
    Parse the part after `<c>/v` with a strict semver regex and skip anything that doesn't match.
    Never sort with git's `version:refname`: its prerelease order is not semver precedence.
-4. **Pathspecs end with a slash.** Use `-- components/core/`; `components/core` would also match
-   `components/core-utils`. Run every git command from the repo top
+4. **Pathspecs and tag patterns match whole path components, not string prefixes.**
+   `-- components/core` does *not* match `components/core-utils` (checked; a mutation test
+   proved it), and neither does `for-each-ref refs/tags/core`. The trailing slash in
+   `-- components/core/` stays, to say "directory", but it isn't what keeps `core-utils` out;
+   the `core-utils` test in `tests/git/` guards the behaviour. Run every git command from the repo top
    (`git rev-parse --show-toplevel`, then `git -C <top>`), so the tool works from a subdirectory.
 5. **Commit range and history simplification.** Use `<tag-commit>..HEAD`, or `HEAD` when there
    is no tag. Add `--full-history --no-merges`: default simplification can hide side-branch

@@ -57,15 +57,30 @@ class HarnessIsolation(unittest.TestCase):
     def test_hostile_global_config_is_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
+            config = "[core]\n\tabbrev = 12\n[tag]\n\tgpgSign = true\n"
+            # All three places a developer's global config can live: $GIT_CONFIG_GLOBAL,
+            # ~/.gitconfig and $XDG_CONFIG_HOME/git/config (default ~/.config/git/config).
             hostile = tmp / "hostile.gitconfig"
-            hostile.write_text("[core]\n\tabbrev = 12\n[tag]\n\tgpgSign = true\n")
+            hostile.write_text(config)
+            (tmp / ".gitconfig").write_text(config)
+            (tmp / ".config" / "git").mkdir(parents=True)
+            (tmp / ".config" / "git" / "config").write_text(config)
             repo = build_fixture("base", tmp)
-            with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(hostile), "HOME": str(tmp)}):
+            with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(hostile), "HOME": str(tmp),
+                                          "XDG_CONFIG_HOME": str(tmp / ".config")}):
                 origins = subprocess.run(
                     ["git", "-C", str(repo), "config", "--list", "--show-origin"],
                     env=isolated_env(), capture_output=True, text=True, check=True,
                 ).stdout.splitlines()
                 short = git(repo, "rev-parse", "--short", "HEAD")
+                # GIT_CONFIG_GLOBAL already replaces ~/.gitconfig; HOME isolation is what keeps
+                # the global ignore file out, which would make `git add -A` in tests skip files.
+                (tmp / ".config" / "git" / "ignore").write_text("*.txt\n")
+                ignored = subprocess.run(
+                    ["git", "-C", str(repo), "check-ignore", "-q", "components/core/new.txt"],
+                    env=isolated_env(),
+                ).returncode
+        self.assertEqual(ignored, 1, "the developer's global ignore file leaked in")
         sources = {line.split("\t", 1)[0] for line in origins}
         self.assertLessEqual(sources, {"command line:", "file:.git/config"}, origins)
         self.assertEqual(len(short), 7, "core.abbrev from the hostile config leaked in")

@@ -146,18 +146,62 @@ class CliResult:
     stderr: str
 
 
-def run_cli(cwd: Path, *args: str) -> CliResult:
-    """Run `python -m hermes <args>` in `cwd`, with stdout and stderr kept apart."""
-    env = isolated_env()
-    env["PYTHONPATH"] = os.pathsep.join(
-        p for p in (str(REPO_ROOT), env.get("PYTHONPATH", "")) if p
+def run_cli(cwd: Path, *args: str, env: dict[str, str] | None = None) -> CliResult:
+    """Run `python -m hermes <args>` in `cwd`, with stdout and stderr kept apart.
+
+    Output is decoded from raw bytes, not read in text mode: text mode turns \r\n into \n,
+    which would hide a Windows line ending that breaks `v=$(hermes next-version core)`.
+    """
+    full_env = isolated_env()
+    full_env["PYTHONPATH"] = os.pathsep.join(
+        p for p in (str(REPO_ROOT), full_env.get("PYTHONPATH", "")) if p
     )
+    full_env.update(env or {})
     result = subprocess.run(
         [sys.executable, "-m", "hermes", *args],
         cwd=cwd,
-        env=env,
+        env=full_env,
         capture_output=True,
-        text=True,
-        encoding="utf-8",
     )
-    return CliResult(result.returncode, result.stdout, result.stderr)
+    return CliResult(
+        result.returncode, result.stdout.decode("utf-8"), result.stderr.decode("utf-8")
+    )
+
+
+class RepoBuilder:
+    """Hand-built repositories for git edge cases (pitfalls in AGENTS.md).
+
+    Every commit gets the next tick of a fixed clock, so `git log` order is the order a test
+    made its commits, and nothing depends on the machine's time.
+    """
+
+    def __init__(self, path: Path, *, init: bool = True):
+        self.path = Path(path)
+        self._clock = _TEST_CLOCK_START
+        if init:
+            self.path.mkdir(parents=True, exist_ok=True)
+            self.git("init", "-q", "-b", "main")
+
+    def git(self, *args: str) -> str:
+        self._clock += 60
+        return git(self.path, *args, clock=self._clock)
+
+    def commit(self, message: str, *paths: str) -> str:
+        """Change each path (append a line), commit with the exact message, return the short hash."""
+        for rel in paths:
+            file = self.path / rel
+            file.parent.mkdir(parents=True, exist_ok=True)
+            with file.open("a", encoding="utf-8", newline="\n") as handle:
+                handle.write(f"{self._clock}\n")
+        self.git("add", "-A")
+        # verbatim: keep CRLF and blank lines exactly as given. --allow-empty only when no
+        # paths were given, so a path that failed to stage fails the test instead of hiding.
+        empty = () if paths else ("--allow-empty",)
+        self.git("commit", "-q", *empty, "--cleanup=verbatim", "-m", message)
+        return self.git("rev-parse", "--short", "HEAD")
+
+    def tag(self, name: str, *, annotated: bool = True, ref: str = "HEAD") -> None:
+        if annotated:
+            self.git("tag", "-a", name, "-m", f"Release {name}", ref)
+        else:
+            self.git("tag", name, ref)

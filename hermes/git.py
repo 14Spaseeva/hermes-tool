@@ -14,6 +14,8 @@ from hermes.core.versioning import TagRef
 # User config can add signatures or colour to output we parse, and change its encoding.
 _SAFE_CONFIG = (
     "-c", "log.showSignature=false",
+    # log.follow=true would turn on --follow for our single directory pathspec.
+    "-c", "log.follow=false",
     "-c", "color.ui=false",
     "-c", "i18n.logOutputEncoding=UTF-8",
 )
@@ -26,14 +28,29 @@ class GitError(Exception):
 
 
 class NotARepository(GitError):
-    pass
+    """Usage error: there is no repository to work on."""
+
+
+class EmptyRepository(GitError):
+    """Usage error: the repository has no commits yet."""
+
+
+class GitNotFound(GitError):
+    """git itself is missing: a failure of the environment, not of the user's input."""
+
+
+class ShallowRepository(GitError):
+    """Refused: shallow history would silently look like "never released" (pitfall 10)."""
 
 
 def _run(cwd: Path, *args: str) -> str:
-    result = subprocess.run(
-        ["git", "-C", str(cwd), *_SAFE_CONFIG, *args],
-        capture_output=True,
-    )
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(cwd), *_SAFE_CONFIG, *args],
+            capture_output=True,
+        )
+    except FileNotFoundError:
+        raise GitNotFound("git not found on PATH") from None
     if result.returncode != 0:
         message = result.stderr.decode("utf-8", errors="replace").strip()
         raise GitError(f"git {args[0]} failed: {message}")
@@ -51,9 +68,32 @@ class SubprocessGit:
     def discover(cls, cwd: Path) -> SubprocessGit:
         try:
             top = _run(cwd, "rev-parse", "--show-toplevel").strip()
+        except GitNotFound:
+            raise
+        except GitError as error:
+            # Keep git's reason: "dubious ownership" needs a different fix than a wrong folder.
+            raise NotARepository(f"not a git repository: {cwd} ({error})") from None
+        repo = cls(Path(top))
+        try:
+            repo._git("rev-parse", "--verify", "--quiet", "HEAD^{commit}")
         except GitError:
-            raise NotARepository(f"not a git repository: {cwd}") from None
-        return cls(Path(top))
+            repo._raise_for_unresolvable_head()
+        if repo._git("rev-parse", "--is-shallow-repository").strip() == "true":
+            raise ShallowRepository(
+                "shallow clone: versions would be wrong without the full history; "
+                "run `git fetch --unshallow --tags` (in CI: fetch-depth: 0)"
+            )
+        return repo
+
+    def _raise_for_unresolvable_head(self) -> None:
+        """Tell "no commits yet" (a usage error) apart from a broken HEAD (a git failure)."""
+        branch = self._git("symbolic-ref", "--quiet", "HEAD").strip()
+        try:
+            self._git("show-ref", "--verify", "--quiet", branch)
+        except GitError:
+            # HEAD names a branch that doesn't exist yet: a new repo or an orphan branch.
+            raise EmptyRepository(f"no commits yet on {branch}: {self.top}") from None
+        raise GitError(f"HEAD ({branch}) does not point at a commit; the repository may be damaged")
 
     def _git(self, *args: str) -> str:
         return _run(self.top, *args)
@@ -69,14 +109,26 @@ class SubprocessGit:
         out = self._git(
             "for-each-ref",
             "--merged=HEAD",
-            "--format=%(objecttype)%00%(refname:strip=2)%00%(*objectname)",
+            "--format=%(objecttype)%00%(refname:strip=2)%00%(*objecttype)%00%(*objectname)",
             f"refs/tags/{component}",
         )
         tags = []
-        for line in out.splitlines():
-            object_type, name, commit = line.split("\0")
-            if object_type == "tag":
-                tags.append(TagRef(name, commit))
+        # split("\n"), not splitlines(): ref names may contain U+2028 and friends.
+        for line in out.split("\n"):
+            if not line:
+                continue
+            object_type, name, target_type, target = line.split("\0")
+            if object_type != "tag":
+                continue
+            if target_type != "commit":
+                # A tag of a tag. git 2.50 peels %(*...) all the way to the commit; older
+                # versions peel one level only, so resolve it. Callers need the commit.
+                # A tag that ends at a tree or blob isn't a release: skip it (pitfall 3).
+                try:
+                    target = self._git("rev-parse", f"refs/tags/{name}^{{commit}}").strip()
+                except GitError:
+                    continue
+            tags.append(TagRef(name, target))
         return tags
 
     def commits_since(self, component: str, since_commit: str | None) -> list[RawCommit]:
@@ -90,7 +142,7 @@ class SubprocessGit:
             f"--format=%h{_FIELD}%B{_RECORD}",
             revision,
             "--",
-            # Pitfall 4: the trailing slash keeps core-utils out of core.
+            # Pitfall 4: git matches whole path components, so core-utils stays out.
             f"components/{component}/",
         )
         commits = []
