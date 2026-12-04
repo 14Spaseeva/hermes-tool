@@ -4,5 +4,7 @@
 
 - Write plans in plan mode, then save the approved plan to `docs/plan.md`.
 - Independent review: the `reviewer` subagent (`.claude/agents/reviewer.md`).
-- New decisions: the `/adr` skill.
-- Run the tests before you say something is done, and include the output.
+- New decisions: describe them and ask the human to run `/adr <decision>`. The skill has
+  `disable-model-invocation: true`, so Claude can't start it.
+- Run the tests (the command is under "Commands" in AGENTS.md) before you say something is
+  done, and include the output.

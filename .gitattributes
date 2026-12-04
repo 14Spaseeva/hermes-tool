@@ -1,0 +1,3 @@
+# Shell scripts must keep LF endings: with core.autocrlf on Windows, a CRLF
+# make-fixture.sh fails under bash ("$'\r': command not found").
+*.sh text eol=lf

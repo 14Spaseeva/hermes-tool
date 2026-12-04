@@ -16,6 +16,7 @@ default; refuses on a dirty tree; does nothing if HEAD already has a tag for tha
 | Path | What |
 |---|---|
 | `ASSIGNMENT.md` | the brief (spec rules 1-13) |
+| `README.md` | deliverable: how to install, run and test the tool *(empty; filled in as slices land)* |
 | `make-fixture.sh` | builds the test repo: `./make-fixture.sh <dir> [base\|hotfix\|prerelease]`. A verbatim copy of the script supplied with the brief, committed so tests and CI can run it; don't edit it |
 | `docs/adr/` | design decisions; `README.md` is the index, copy `template.md` |
 | `docs/plan.md` | the approved plan and its slices *(not yet created: written after the plan is approved)* |
@@ -28,9 +29,28 @@ default; refuses on a dirty tree; does nothing if HEAD already has a tag for tha
 A file marked *not yet created* is planned. If you need one before it exists, say so; don't
 create it as a side effect of other work.
 
-Stack: python3 (3.14.5), bash
-CI/CD: GitHub Actions (every build has incremented number; runs for mac, lunux, windows; 
-   every build should be deployed to GitHub packages, hermes-tool release tag should match semVer)
+## Stack and CI/CD
+
+- **Stack:** Python 3 (developed on 3.14.5) and bash.
+- **CI/CD:** GitHub Actions.
+  - Every build gets an incrementing build number.
+  - Tests run on macOS, Linux and Windows. On Windows, run `make-fixture.sh` through Git Bash
+    (`shell: bash`); the brief only requires Linux and macOS.
+  - Every build is published. Open point for the plan: GitHub Packages has no Python (PyPI)
+    registry, so choose between a container image on `ghcr.io` and assets attached to a
+    GitHub Release.
+  - The tool's own release tags follow semver (`vX.Y.Z`).
+
+## Commands
+
+These are settled in the plan and recorded here once they exist. Until then, there is no test
+command, and "tests pass" can't be claimed.
+
+| What | Command |
+|---|---|
+| Run all tests | *not yet decided* |
+| Lint | *not yet decided* |
+| Build a fixture by hand | `./make-fixture.sh fixture [base\|hotfix\|prerelease]` |
 
 
 ## Architecture
@@ -89,8 +109,9 @@ Human gates are marked ✋. Don't go past one without the human's OK.
    behaviour; leave style to the linter.
 5. ✋ **The human reviews the diff and the commit message**, then commits.
 
-Decisions: when the spec is ambiguous or there is a real trade-off, propose an ADR
-(`/adr`, status *proposed*). ✋ The human accepts it.
+Decisions: when the spec is ambiguous or there is a real trade-off, stop and describe the
+decision and its options. The human records it with `/adr` (status *proposed*; the skill can
+only be started by the human). ✋ The human accepts it.
 
 ## Hard rules
 
