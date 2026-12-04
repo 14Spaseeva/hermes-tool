@@ -75,6 +75,9 @@ class SemVer:
         return SemVer(self.major, self.minor, self.patch + 1)
 
     def _prerelease_target_covers(self, level: Bump) -> bool:
+        if (self.major, self.minor, self.patch) == (0, 0, 0):
+            # 0.0.0 is "never released" (spec rule 4); finalising to it would release nothing.
+            return False
         if level is Bump.MAJOR:
             return self.minor == 0 and self.patch == 0
         if level is Bump.MINOR:

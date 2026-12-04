@@ -18,6 +18,10 @@ part (`X.Y.Z`), then:
 Examples: `2.0.0-rc.10` + fix → `2.0.0`; `2.0.0-rc.1` + breaking → `2.0.0`;
 `1.2.0-rc.1` + breaking → `2.0.0`; `1.2.3-rc.1` + feat → `1.3.0`.
 
+Exception: `0.0.0-<pre>` is never finalised to `0.0.0`, because `0.0.0` means "never released"
+(spec rule 4). It bumps normally from `0.0.0`: fix → `0.0.1`, feat → `0.1.0`, breaking →
+`1.0.0`. Confirmed by the human after review.
+
 ## Considered
 - **`2.0.1`:** treats an unreleased version as released and skips 2.0.0 entirely.
 - **`2.0.0-rc.11`:** keeps the line in prerelease until someone promotes it. It needs a promote

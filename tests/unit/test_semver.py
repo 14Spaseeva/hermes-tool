@@ -79,6 +79,10 @@ class BumpFromPrerelease(unittest.TestCase):
             ("1.2.3-rc.1", Bump.PATCH, "1.2.3"),
             ("1.2.3-rc.1", Bump.MINOR, "1.3.0"),
             ("1.2.3-rc.1", Bump.MAJOR, "2.0.0"),
+            # 0.0.0 means "never released", so a 0.0.0 prerelease is never finalised to it.
+            ("0.0.0-rc.1", Bump.PATCH, "0.0.1"),
+            ("0.0.0-rc.1", Bump.MINOR, "0.1.0"),
+            ("0.0.0-rc.1", Bump.MAJOR, "1.0.0"),
         ]
         for current, bump, expected in cases:
             with self.subTest(f"{current} + {bump.name}"):
