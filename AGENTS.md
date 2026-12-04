@@ -90,7 +90,7 @@ Dependencies point down only. The package names are a proposal, to be settled in
 6. Compare versions with real semver precedence (`rc.10` is greater than `rc.2`).
 7. Behaviour the brief leaves open is decided in ADRs 0001–0007 (`docs/adr/`): test runner,
    current version, dirty tree, changelog layout, `release` with nothing to release, bumping
-   after a prerelease. Follow them; don't re-decide. A question with no ADR: stop and propose
+   after a prerelease, `release` check order. Follow them; don't re-decide. A question with no ADR: stop and propose
    one; don't decide it silently in code.
 8. Exit codes: `0` success (including `none`, "already released", "nothing to release"); `1`
    refused or git failed (dirty tree, shallow clone, tag exists elsewhere); `2` usage error

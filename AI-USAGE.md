@@ -1,14 +1,15 @@
 # How I used AI
 
-> Draft written with Claude Code from this repository's history and session. Sections marked
-> **✍ to complete** need my own words; the rest is factual and I have checked it.
+> Claude Code drafted this from the repository history and the session transcripts.
+> **✍ to complete** marks what needs my own words. Before sending, I check every other claim
+> against the transcripts in `ai-transcripts/`.
 
 ## Tools
 
 | Tool | Used for |
 |---|---|
 | **Claude Code** (VS Code extension, model Claude Opus 5.5) | analysing the brief and fixture, writing the plan, ADR drafts, tests and code, running tests, git operations |
-| **Claude Code subagents** | an independent read-only **reviewer** (instructions in [.claude/agents/reviewer.md](.claude/agents/reviewer.md)) after every slice: 5 review runs, transcripts included |
+| **Claude Code subagents** | an independent read-only **reviewer** (instructions in [.claude/agents/reviewer.md](.claude/agents/reviewer.md)) after every slice: 6 review runs (S0–S5), their transcripts exported with the session's |
 
 ✍ **to complete:** any other assistant or editor I used.
 
@@ -22,13 +23,14 @@
   - hard rules (never weaken a test, zero tests is a failure)
   - when to stop and ask
 - **Every ambiguity in the brief.** The AI asked; I answered; the answers became ADRs
-  0001–0006:
+  0001–0007:
   - test runner
   - "most recent" tag
   - whether untracked files make the tree dirty
   - changelog layout
   - `release` with nothing to release
   - the version after a prerelease, including the `0.0.0-rc` edge case the reviewer found
+  - the order of `release`'s checks (already released before dirty tree), which the reviewer raised
 - **Approval of the plan** ([docs/plan.md](docs/plan.md)) and of every commit. I told it to
   commit straight to `main` after its default of feature branches got in my way.
 
@@ -64,7 +66,7 @@
    with my git config shut out. A test proves that an unfriendly global config, home config
    and ignore file can't leak in. Short hashes are therefore stable enough to assert exactly.
 3. **Mutation checks.** For each git guard, a scratch copy had the guard removed, and at least
-   one test had to fail. Guards tested this way:
+   one test had to fail (the commands are in the session transcript). Guards tested this way:
    - `--full-history`, `--no-merges` and `--merged=HEAD`
    - the annotated-tag filter
    - the shallow-clone check
@@ -76,10 +78,12 @@
 
    Survivors exposed weak tests or wrong assumptions (see below).
 4. **An independent reviewer** after every slice: a separate agent, read-only, reviewing
-   against the brief and AGENTS.md. It reported 30 findings in total, and each was fixed or
-   brought to me as a decision.
-5. **Running the tool by hand** on fixtures for every command, as an installed package
-   (`pip install .`), in a fresh virtual environment.
+   against the brief and AGENTS.md. Across the six runs it reported 42 findings
+   (7, 9, 7, 2, 5 and 12; counted from the transcripts). Each was fixed or brought to me as a
+   decision, except the gpg-signing error message and the older-git tag-peel path, which are
+   noted as open.
+5. **Running the tool by hand** on fixtures for every command, and in S5 as an installed
+   package (`pip install .`) in a fresh virtual environment (in the session transcript).
 
 ## Where AI was wrong
 
@@ -97,18 +101,19 @@
 | Porcelain parsing missed renames reported in git's worktree column; a missing committer identity surfaced as git's raw `fatal:` text, and only on `--apply` | Reviewer; reproduced in a scratch repo, then tests |
 | It told me a test had *caught* git's tag cleanup stripping `#` headings, but the fix was written in from the start | It corrected itself in the next message |
 | The `reviewer` subagent wasn't available because the session ran in the parent folder | The tool call failed; a general-purpose agent with the same instructions was used |
+| The first draft of this file overclaimed: it listed the tag cleanup as a bug a test found, said transcripts were "included", and said in my voice that I had checked it | The S5 reviewer |
 
-Real bugs that tests found in code that otherwise looked done:
-- a **shallow clone silently printed a wrong version** with exit 0
-- **git's default tag cleanup** would delete the changelog's Markdown headings
+A real bug that a planned test found in code that otherwise looked done: a **shallow clone
+silently printed a wrong version** with exit 0.
 
 ## Next time
 
 Draft suggestions (✍ **to complete** in my own words):
 - Start Claude Code inside the repository, so project agents and skills load.
 - Tell it from the start to commit on `main` and never to force-checkout.
-- Put a Windows runner in front of the code earlier: three reviewer findings were about
-  Windows, and none has run there yet.
+- Put a Windows runner in front of the code earlier. Four reviewer findings were about
+  Windows (Git Bash vs WSL, `\r` in output, command-line length, transcript paths), and none
+  had run there before CI.
 - Ask for mutation checks as part of "done" from the first slice, not from S2.
 
 ## Running log

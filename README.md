@@ -6,7 +6,8 @@ out the next [semantic version](https://semver.org) and a Markdown changelog, an
 release tag `<component>/vX.Y.Z`. Commit messages follow
 [Conventional Commits](https://www.conventionalcommits.org).
 
-It has no dependencies beyond Python 3.10+ and git.
+At runtime it needs only Python 3.10+ and git. `pip install .` downloads `setuptools` to build
+the package, so the first install needs network access.
 
 ## Install
 
@@ -68,7 +69,7 @@ Results go to **stdout**. Warnings and errors go to **stderr**, so
 | Exit code | Meaning |
 |---|---|
 | 0 | success, including `none`, "nothing to release" and "already released" |
-| 1 | refused or failed: dirty tree, shallow clone, version tag already exists elsewhere, git error |
+| 1 | refused or failed: dirty tree, shallow clone, version tag already exists elsewhere, no committer identity, git error |
 | 2 | usage error: unknown component, not a git repository, no commits, bad arguments |
 
 ### Rules
@@ -130,8 +131,8 @@ hermes/git.py        the only module that runs git
 ### CI
 
 [.github/workflows/ci.yml](.github/workflows/ci.yml) runs the tests on Linux, macOS and
-Windows (Python 3.14), plus Linux with Python 3.10. A green build produces a wheel named after
-the build number. Pushing a `vX.Y.Z` tag that matches `pyproject.toml` publishes a GitHub
+Windows (Python 3.14), plus Linux with Python 3.10. A green build uploads the wheel as an artifact
+named after the build number (`hermes-build-<n>`). Pushing a `vX.Y.Z` tag that matches `pyproject.toml` publishes a GitHub
 Release.
 
 ## Status and next steps

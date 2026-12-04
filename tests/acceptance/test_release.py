@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.support.gitenv import build_fixture, git, run_cli
+from tests.support.gitenv import build_fixture, git, isolated_env, run_cli
 
 
 class _Release(unittest.TestCase):
@@ -162,14 +162,16 @@ class DirtyTree(_Release):
 class Identity(_Release):
     """Pitfall 12: without a committer identity, say so in our words, before any change."""
 
+    # Append to the isolated env's config list rather than assuming its length.
+    _n = int(isolated_env()["GIT_CONFIG_COUNT"])
     NO_IDENTITY = {
         "GIT_AUTHOR_NAME": None, "GIT_AUTHOR_EMAIL": None,
         "GIT_COMMITTER_NAME": None, "GIT_COMMITTER_EMAIL": None,
         "EMAIL": None,
         # Stop git from inventing user@hostname, as many CI images and fresh machines do.
-        "GIT_CONFIG_COUNT": "5",
-        "GIT_CONFIG_KEY_4": "user.useConfigOnly",
-        "GIT_CONFIG_VALUE_4": "true",
+        "GIT_CONFIG_COUNT": str(_n + 1),
+        f"GIT_CONFIG_KEY_{_n}": "user.useConfigOnly",
+        f"GIT_CONFIG_VALUE_{_n}": "true",
     }
 
     def test_missing_identity_is_reported_clearly_in_dry_run_and_apply(self):
