@@ -84,6 +84,10 @@
    noted as open.
 5. **Running the tool by hand** on fixtures for every command, and in S5 as an installed
    package (`pip install .`) in a fresh virtual environment (in the session transcript).
+6. **CI on GitHub Actions.** The first push ran the whole suite on Linux, macOS and Windows
+   (Python 3.14) and on Linux with Python 3.10, and built and smoke-tested the wheel. All
+   jobs passed on the first run, including Windows, which until then had only been reasoned
+   about.
 
 ## Where AI was wrong
 
@@ -112,8 +116,8 @@ Draft suggestions (✍ **to complete** in my own words):
 - Start Claude Code inside the repository, so project agents and skills load.
 - Tell it from the start to commit on `main` and never to force-checkout.
 - Put a Windows runner in front of the code earlier. Four reviewer findings were about
-  Windows (Git Bash vs WSL, `\r` in output, command-line length, transcript paths), and none
-  had run there before CI.
+  Windows (Git Bash vs WSL, `\r` in output, command-line length, transcript paths). They
+  were fixed by reasoning alone, and only checked when CI first ran at the very end.
 - Ask for mutation checks as part of "done" from the first slice, not from S2.
 
 ## Running log
@@ -130,7 +134,9 @@ Draft suggestions (✍ **to complete** in my own words):
 | `957e499` | S3: `changelog` |
 | `8dd5fc3` | S4: `release` |
 | `7a6bfaf` | S4 review fixes; ADR 0007 (release check order) |
-| *(this commit)* | S5: packaging, README, CI packaging job, this file |
+| `87fc2df` | S5: packaging, README, CI packaging job, this file |
+| `793ab1c` | S5 review fixes |
+| *(this commit)* | CI ran green on GitHub; README and this file updated |
 
 ## Transcripts
 

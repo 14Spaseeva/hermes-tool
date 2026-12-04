@@ -138,11 +138,12 @@ Release.
 ## Status and next steps
 
 Done: the three commands and the rules above, with tests, including the hotfix and prerelease
-scenarios.
+scenarios. CI passes on GitHub Actions on Linux, macOS and Windows (Python 3.14) and on Linux
+with Python 3.10, and the package job builds and smoke-tests the wheel.
 
 Not done yet:
-- **CI hasn't run on GitHub yet.** Windows has only been reasoned about, not run (Git Bash
-  resolution, `\r\n`).
+- **The Release publishing step hasn't run.** It only runs on a `vX.Y.Z` tag, and none has
+  been pushed yet.
 - **No linter** in CI.
 - **No `--push`.** `release` creates the tag locally.
 - **No way to create prereleases** (for example `release --pre rc`). `hermes` reads them but
