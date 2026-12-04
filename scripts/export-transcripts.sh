@@ -13,7 +13,10 @@
 
 set -euo pipefail
 
-repo="$(cd "$(dirname "$0")/.." && pwd)"
+# Absolute path as Claude Code sees it; Git Bash's `pwd -W` gives C:/... instead of /c/...
+abspath() { (cd "$1" && { pwd -W 2>/dev/null || pwd; }); }
+
+repo="$(abspath "$(dirname "$0")/..")"
 out="$repo/ai-transcripts"
 projects="${CLAUDE_PROJECTS_DIR:-$HOME/.claude/projects}"
 
@@ -21,16 +24,21 @@ slug() { printf '%s' "$1" | sed 's/[^A-Za-z0-9]/-/g'; }
 
 mkdir -p "$out"
 copied=0
-for dir in "$repo" "$(dirname "$repo")" "$@"; do
+dirs=("$repo" "$(dirname "$repo")")
+for d in "$@"; do dirs+=("$(abspath "$d")"); done
+
+for dir in "${dirs[@]}"; do
   src="$projects/$(slug "$dir")"
   [[ -d "$src" ]] || continue
   dest="$out/$(slug "$dir")"
   mkdir -p "$dest"
-  for f in "$src"/*.jsonl; do
-    [[ -e "$f" ]] || continue
-    cp "$f" "$dest/"
+  # Sessions are <id>.jsonl; subagent runs live in <id>/subagents/*.jsonl. Keep the layout.
+  while IFS= read -r -d '' f; do
+    rel="${f#"$src"/}"
+    mkdir -p "$dest/$(dirname "$rel")"
+    cp "$f" "$dest/$rel"
     copied=$((copied + 1))
-  done
+  done < <(find "$src" -name '*.jsonl' -type f -print0)
 done
 
 if [[ "$copied" -eq 0 ]]; then

@@ -1,10 +1,13 @@
 """The fixture scenarios are what every acceptance test stands on: check they are what we think."""
 
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from tests.support.gitenv import build_fixture, git
+from tests.support.gitenv import build_fixture, git, isolated_env
 
 
 class FixtureScenarios(unittest.TestCase):
@@ -46,6 +49,26 @@ class FixtureScenarios(unittest.TestCase):
         second = build_fixture("base", self.tmp / "b")
         git(first, "tag", "-a", "core/v9.9.9", "-m", "only in the first copy")
         self.assertEqual(git(second, "tag", "--list", "core/v9.9.9"), "")
+
+
+class HarnessIsolation(unittest.TestCase):
+    """Pitfall 12: the developer's git config must not reach any git process in the tests."""
+
+    def test_hostile_global_config_is_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            hostile = tmp / "hostile.gitconfig"
+            hostile.write_text("[core]\n\tabbrev = 12\n[tag]\n\tgpgSign = true\n")
+            repo = build_fixture("base", tmp)
+            with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(hostile), "HOME": str(tmp)}):
+                origins = subprocess.run(
+                    ["git", "-C", str(repo), "config", "--list", "--show-origin"],
+                    env=isolated_env(), capture_output=True, text=True, check=True,
+                ).stdout.splitlines()
+                short = git(repo, "rev-parse", "--short", "HEAD")
+        sources = {line.split("\t", 1)[0] for line in origins}
+        self.assertLessEqual(sources, {"command line:", "file:.git/config"}, origins)
+        self.assertEqual(len(short), 7, "core.abbrev from the hostile config leaked in")
 
 
 if __name__ == "__main__":

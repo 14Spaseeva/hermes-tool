@@ -30,6 +30,9 @@ _EMPTY_CONFIG = _SCRATCH / "empty.gitconfig"
 _EMPTY_CONFIG.touch()
 _NO_HOOKS = _SCRATCH / "no-hooks"
 _NO_HOOKS.mkdir()
+# Git also reads ~/.config/git/{config,attributes,ignore}; give it an empty home.
+_HOME = _SCRATCH / "home"
+_HOME.mkdir()
 
 # Commits that tests add themselves are dated after the fixture's last commit (early 2026),
 # so `git log` order stays the order in which a test made them.
@@ -40,7 +43,10 @@ def isolated_env(clock: int = _TEST_CLOCK_START) -> dict[str, str]:
     """Environment for any git process in the tests."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     date = f"@{clock} +0000"
+    # LC_ALL is deliberately left alone: the tool must not depend on git's locale (pitfall 6).
     overrides = {
+        "HOME": str(_HOME),
+        "XDG_CONFIG_HOME": str(_HOME / ".config"),
         # An empty file, not /dev/null: Windows has no /dev/null.
         "GIT_CONFIG_GLOBAL": str(_EMPTY_CONFIG),
         "GIT_CONFIG_SYSTEM": str(_EMPTY_CONFIG),
@@ -83,6 +89,29 @@ def git(repo: Path, *args: str, clock: int = _TEST_CLOCK_START) -> str:
 
 
 @functools.cache
+def _bash() -> str:
+    """The bash that comes with Git.
+
+    On Windows a bare "bash" can resolve to WSL's bash.exe in System32, which has its own git
+    and can't read C:/ paths. Git for Windows ships bash two levels above `git --exec-path`
+    (<git>/mingw64/libexec/git-core -> <git>/bin/bash.exe).
+    """
+    if os.name != "nt":
+        return "bash"
+    exec_path = subprocess.run(
+        ["git", "--exec-path"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    for root in Path(exec_path).parents:
+        candidate = root / "bin" / "bash.exe"
+        if candidate.is_file():
+            return str(candidate)
+    found = shutil.which("bash")
+    if found is None:
+        raise AssertionError("bash not found; install Git for Windows")
+    return found
+
+
+@functools.cache
 def _template(scenario: str) -> Path:
     """Build each scenario once per test process; tests get copies."""
     if scenario not in SCENARIOS:
@@ -92,7 +121,7 @@ def _template(scenario: str) -> Path:
     # bash is called explicitly: on Windows the script's shebang means nothing.
     # as_posix() because Git Bash understands C:/x but not every C:\x.
     result = subprocess.run(
-        ["bash", FIXTURE_SCRIPT.as_posix(), target.as_posix(), scenario],
+        [_bash(), FIXTURE_SCRIPT.as_posix(), target.as_posix(), scenario],
         env=isolated_env(),
         capture_output=True,
         text=True,

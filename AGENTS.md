@@ -129,8 +129,10 @@ or `tests/acceptance/`; add one when you add a pitfall.
    folder deleted at HEAD can still be on disk.
 8. **Dirty tree means tracked changes, staged or unstaged** (ADR 0003). Use
    `git status --porcelain=v1 -z --untracked-files=no`.
-9. **Idempotent release.** Before tagging, check `git tag --points-at HEAD` for an annotated tag
-   of that component. If the version tag already exists on *another* commit, that's an error
+9. **Idempotent release.** Before tagging, list tags on HEAD with
+   `git for-each-ref --points-at=HEAD --format='%(objecttype) %(refname:strip=2)' 'refs/tags/<c>/v*'`
+   and look for an annotated, strictly parsed tag of that component (`git tag --points-at`
+   also lists lightweight tags). If the version tag already exists on *another* commit, that's an error
    (exit 1) with a clear message, not a skip, and not git's raw error.
 10. **Shallow or tagless CI clones** look like "never released" and silently give wrong
     versions. Fail on `git rev-parse --is-shallow-repository` = `true`. CI must check out

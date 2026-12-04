@@ -15,12 +15,12 @@ Decisions taken with the human (they become ADRs, status *proposed*):
 
 | ADR | Decision |
 |---|---|
-| 0001 | Tests use stdlib `unittest`, with no dependencies. Command: `python3 -m unittest discover -s tests -v` |
+| 0001 | Tests use stdlib `unittest`, with no dependencies. Command: `python3 -m unittest discover -s tests -t . -v` |
 | 0002 | The current version is the **highest semver** among the component's **annotated** tags reachable from HEAD |
 | 0003 | Dirty tree means uncommitted changes to tracked files, staged or unstaged. Untracked files are ignored. (confirmed by the human) |
 | 0004 | Changelog layout: `## <component> X.Y.Z`, then `### Breaking changes` / `### Features` / `### Fixes`. Entries look like `- <description> (<short hash>)`, newest first. A breaking `feat` or `fix` is listed **only** under *Breaking changes*. With no release, stdout is empty, a note goes to stderr, and the exit code is 0 |
 | 0005 | `release` with next version `none` prints "nothing to release for <c>" and exits 0 |
-| 0006 | After a prerelease, a bump that stays within the prerelease's target version finalises it (`2.0.0-rc.10` + `fix` → `2.0.0`). A larger bump goes beyond it (`1.0.0-rc.1` + breaking → `2.0.0`) |
+| 0006 | After a prerelease, a bump that stays within the prerelease's target version finalises it (`2.0.0-rc.10` + `fix` → `2.0.0`). A larger bump goes beyond it (`1.2.0-rc.1` + breaking → `2.0.0`; but `1.0.0-rc.1` + breaking → `1.0.0`) |
 
 Exit codes: 0 means success, including "none", "already released" and "nothing to release". 1
 means the release was refused (dirty tree) or a git operation failed. 2 means a usage error:
@@ -70,7 +70,7 @@ for example `60d871e`.
 - **AGENTS.md:** add a **"Git pitfalls"** section (content below). Fill in the Commands table:
   test = the unittest command; lint = *none in the time box (stretch: ruff)*.
 - **Transcripts:** `scripts/export-transcripts.sh` copies `~/.claude/projects/<slug>/*.jsonl` into
-  `ai-transcripts/`. The slug is the absolute path with `/` and `.` replaced by `-`. The script
+  `ai-transcripts/`. The slug is the absolute path with every non-alphanumeric character replaced by `-`. The script
   copies both the repo's project and its parent `hermes/` project, because this session runs
   there. `/ai-transcripts/` is **already** in `.gitignore`; check it with `git check-ignore`.
   The folder is created by the script and never committed. The script prints a reminder that
@@ -79,7 +79,7 @@ for example `60d871e`.
   open questions they settle. ✋ The human accepts them.
 - `tests/support/gitenv.py` plus one smoke test: the fixture builds and has 10 tags. The suite
   must never run zero tests.
-- **Done when** `python3 -m unittest discover -s tests -v` shows ≥ 1 test passing.
+- **Done when** `python3 -m unittest discover -s tests -t . -v` shows ≥ 1 test passing.
 
 ### S1. Walking skeleton: `next-version`, plus CI
 Acceptance (`tests/acceptance/test_next_version.py`), written first:
@@ -190,7 +190,7 @@ PyPI registry).
    folder on disk. Empty dirs don't exist in git.
 8. **Dirty tree** means tracked changes, staged or unstaged (ADR 0003). Use
    `git status --porcelain=v1 -z --untracked-files=no`.
-9. **Idempotency.** Check `git tag --points-at HEAD` (annotated, matching the component) before
+9. **Idempotency.** Check `git for-each-ref --points-at=HEAD` (annotated, matching the component, strictly parsed) before
    creating a tag. A version tag that exists on *another* commit is an error, not a skip.
 10. **Shallow or tagless CI clones** silently look like "no releases". Check
     `git rev-parse --is-shallow-repository` and fail. CI needs `fetch-depth: 0`.
@@ -211,7 +211,7 @@ after approval). Changed: `AGENTS.md` (git pitfalls, commands), `docs/adr/README
 
 ## Verification
 
-- After every slice: `python3 -m unittest discover -s tests -v`. Paste the output. The test count
+- After every slice: `python3 -m unittest discover -s tests -t . -v`. Paste the output. The test count
   must be > 0 and only grow.
 - By hand at the end: `./make-fixture.sh /tmp/x base && cd /tmp/x && python3 -m hermes next-version core`
   for each component and scenario. Run `release core --apply` twice. Check `git cat-file -t`.
