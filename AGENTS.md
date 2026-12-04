@@ -20,7 +20,7 @@ default; refuses on a dirty tree; does nothing if HEAD already has a tag for tha
 | `make-fixture.sh` | builds the test repo: `./make-fixture.sh <dir> [base\|hotfix\|prerelease]`. A verbatim copy of the script supplied with the brief, committed so tests and CI can run it; don't edit it |
 | `docs/adr/` | design decisions; `README.md` is the index, copy `template.md` |
 | `docs/plan.md` | the approved plan and its slices (S0–S5) |
-| `hermes/` | the tool: `cli.py`, `app.py`, `core/`, `git.py` *(created from S1)* |
+| `hermes/` | the tool: `cli.py`, `app.py`, `core/`, `git.py` |
 | `tests/` | `support/gitenv.py` (isolated git env, fixture builder, CLI runner), `acceptance/`, `git/`, `unit/` |
 | `AI-USAGE.md` | deliverable about how AI was used; has a running log *(not yet created)* |
 | `docs/diary.md` | the human's detailed work diary, written in English *(not yet created; the human owns it, don't write to it unless asked)* |

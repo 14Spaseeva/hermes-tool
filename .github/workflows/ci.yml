@@ -1,0 +1,35 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # One OS failing shouldn't hide whether the others pass.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        # make-fixture.sh needs bash; on Windows this is Git Bash.
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Full history and tags (Git pitfall 10). The tests build their own fixtures, but
+          # anything that runs the tool on this repository needs them.
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Versions
+        run: |
+          python --version
+          git --version
+      - name: Run tests
+        # unittest exits non-zero when no tests ran, so zero tests can't pass as success.
+        run: python -m unittest discover -s tests -t . -v
