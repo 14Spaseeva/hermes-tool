@@ -16,13 +16,13 @@ default; refuses on a dirty tree; does nothing if HEAD already has a tag for tha
 | Path | What |
 |---|---|
 | `ASSIGNMENT.md` | the brief (spec rules 1-13) |
-| `README.md` | deliverable: how to install, run and test the tool *(empty; filled in as slices land)* |
+| `README.md` | deliverable: how to install, run and test the tool |
 | `make-fixture.sh` | builds the test repo: `./make-fixture.sh <dir> [base\|hotfix\|prerelease]`. A verbatim copy of the script supplied with the brief, committed so tests and CI can run it; don't edit it |
 | `docs/adr/` | design decisions; `README.md` is the index, copy `template.md` |
 | `docs/plan.md` | the approved plan and its slices (S0–S5) |
 | `hermes/` | the tool: `cli.py`, `app.py`, `core/`, `git.py` |
 | `tests/` | `support/gitenv.py` (isolated git env, fixture builder, CLI runner), `acceptance/`, `git/`, `unit/` |
-| `AI-USAGE.md` | deliverable about how AI was used; has a running log *(not yet created)* |
+| `AI-USAGE.md` | deliverable about how AI was used; has a running log (update it per slice) |
 | `docs/diary.md` | the human's detailed work diary, written in English *(not yet created; the human owns it, don't write to it unless asked)* |
 | `scripts/export-transcripts.sh` | copies Claude Code transcripts into `ai-transcripts/` |
 | `.claude/` | `agents/reviewer.md` subagent, `skills/adr/` skill |
@@ -53,7 +53,7 @@ than zero tests.
 | Run all tests | `python3 -m unittest discover -s tests -t . -v` (stdlib only, ADR 0001) |
 | Run one suite | `python3 -m unittest discover -s tests/acceptance -t . -v` (or `tests/git`, `tests/unit`) |
 | Lint | none in the time box (stretch: ruff) |
-| Run the tool | `python3 -m hermes <command> <component>` from inside the target repo, with this repo on `PYTHONPATH` |
+| Run the tool | `pip install .` then `hermes <command> <component>` inside the target repo (`python3 -m hermes` with this repo on `PYTHONPATH` also works, but a `hermes/` folder in the target repo would shadow it) |
 | Build a fixture by hand | `./make-fixture.sh fixture [base\|hotfix\|prerelease]` |
 | Export AI transcripts | `scripts/export-transcripts.sh` (writes to the gitignored `ai-transcripts/`) |
 

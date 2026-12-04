@@ -1,0 +1,134 @@
+# How I used AI
+
+> Draft written with Claude Code from this repository's history and session. Sections marked
+> **✍ to complete** need my own words; the rest is factual and I have checked it.
+
+## Tools
+
+| Tool | Used for |
+|---|---|
+| **Claude Code** (VS Code extension, model Claude Opus 5.5) | analysing the brief and fixture, writing the plan, ADR drafts, tests and code, running tests, git operations |
+| **Claude Code subagents** | an independent read-only **reviewer** (instructions in [.claude/agents/reviewer.md](.claude/agents/reviewer.md)) after every slice: 5 review runs, transcripts included |
+
+✍ **to complete:** any other assistant or editor I used.
+
+## Division of work
+
+**I decided; the AI proposed or carried out:**
+- **Process.** Before any code existed I wrote the working agreement in [AGENTS.md](AGENTS.md):
+  - human gates (✋)
+  - test-first vertical slices
+  - an independent review per slice
+  - hard rules (never weaken a test, zero tests is a failure)
+  - when to stop and ask
+- **Every ambiguity in the brief.** The AI asked; I answered; the answers became ADRs
+  0001–0006:
+  - test runner
+  - "most recent" tag
+  - whether untracked files make the tree dirty
+  - changelog layout
+  - `release` with nothing to release
+  - the version after a prerelease, including the `0.0.0-rc` edge case the reviewer found
+- **Approval of the plan** ([docs/plan.md](docs/plan.md)) and of every commit. I told it to
+  commit straight to `main` after its default of feature branches got in my way.
+
+**Handed to AI:**
+- writing tests and implementation within an approved slice
+- running the suite and mutation checks
+- reviewing each slice
+
+✍ **to complete:** why I split it this way.
+
+## Context
+
+- **[AGENTS.md](AGENTS.md)**, with [CLAUDE.md](CLAUDE.md) importing it. It covers:
+  - what the repo is and where things live
+  - layered architecture (pure `core`, thin `git` and `cli`)
+  - domain rules that are easy to get wrong
+  - workflow with human gates, hard rules, and "stop and ask when"
+  - a **Git pitfalls** section that grew during the work, with each pitfall backed by a test
+- **[ASSIGNMENT.md](ASSIGNMENT.md)** as the source of truth. AGENTS.md says to flag conflicts
+  with the brief rather than pick one.
+- **[docs/adr/](docs/adr/)** for decisions, and the `/adr` skill to record them.
+- **Plan mode** for the plan: test-driven, acceptance tests first, with the emphasis on git
+  edge cases.
+- **Prompts** were short ("commit S2 and start S3"). The context files carried the detail.
+
+## Verification
+
+1. **Acceptance tests first.** Expected outputs were worked out by hand from
+   `make-fixture.sh` and written before the code. Every new test was run and seen to fail for
+   the right reason first, for example "No module named hermes" or "invalid choice:
+   'release'".
+2. **Deterministic fixtures, isolated git.** Tests build fresh fixtures in temporary folders
+   with my git config shut out. A test proves that an unfriendly global config, home config
+   and ignore file can't leak in. Short hashes are therefore stable enough to assert exactly.
+3. **Mutation checks.** For each git guard, a scratch copy had the guard removed, and at least
+   one test had to fail. Guards tested this way:
+   - `--full-history`, `--no-merges` and `--merged=HEAD`
+   - the annotated-tag filter
+   - the shallow-clone check
+   - HOME isolation
+   - tag message cleanup
+   - untracked files counting as dirty
+   - the existing-tag check
+   - rename parsing
+
+   Survivors exposed weak tests or wrong assumptions (see below).
+4. **An independent reviewer** after every slice: a separate agent, read-only, reviewing
+   against the brief and AGENTS.md. It reported 30 findings in total, and each was fixed or
+   brought to me as a decision.
+5. **Running the tool by hand** on fixtures for every command, as an installed package
+   (`pip install .`), in a fresh virtual environment.
+
+## Where AI was wrong
+
+| What | How it was noticed |
+|---|---|
+| It created feature branches by default, and later force-checked-out `main` over an unfinished rebase, discarding the conflict state (nothing committed was lost) | I saw it; the AI reported it straight away. Now: commit on `main`, and check `git status` before branch operations |
+| Git pitfall 4 claimed `-- components/core` also matches `components/core-utils`. Git matches whole path components, so it doesn't | A mutation (removing the trailing slash) survived; checked by hand, then AGENTS.md was corrected |
+| The plan's ADR 0006 example (`1.0.0-rc.1` + breaking → `2.0.0`) contradicted the ADR's own rule | Reviewer |
+| ADR 0006 taken literally released `0.0.0` for a `0.0.0-rc` | Reviewer. I decided it should bump normally |
+| Pitfall 9 suggested `git tag --points-at`, which also lists lightweight tags | Reviewer |
+| The tests' `bash` on Windows could resolve to WSL instead of Git Bash | Reviewer |
+| The first isolation test passed by construction (it didn't exercise HOME) | Reviewer; then a mutation proved the new test |
+| `str.splitlines()` crashed on a tag name containing U+2028 | Reviewer predicted it; a test reproduced it |
+| A missing `git` binary was reported as "not a git repository" with the wrong exit code; a broken HEAD as "no commits yet" | Reviewer; tests reproduced both |
+| Porcelain parsing missed renames reported in git's worktree column; a missing committer identity surfaced as git's raw `fatal:` text, and only on `--apply` | Reviewer; reproduced in a scratch repo, then tests |
+| It told me a test had *caught* git's tag cleanup stripping `#` headings, but the fix was written in from the start | It corrected itself in the next message |
+| The `reviewer` subagent wasn't available because the session ran in the parent folder | The tool call failed; a general-purpose agent with the same instructions was used |
+
+Real bugs that tests found in code that otherwise looked done:
+- a **shallow clone silently printed a wrong version** with exit 0
+- **git's default tag cleanup** would delete the changelog's Markdown headings
+
+## Next time
+
+Draft suggestions (✍ **to complete** in my own words):
+- Start Claude Code inside the repository, so project agents and skills load.
+- Tell it from the start to commit on `main` and never to force-checkout.
+- Put a Windows runner in front of the code earlier: three reviewer findings were about
+  Windows, and none has run there yet.
+- Ask for mutation checks as part of "done" from the first slice, not from S2.
+
+## Running log
+
+| Commit | Slice |
+|---|---|
+| `85e4969` | AGENTS.md, CLAUDE.md, reviewer agent, `/adr` skill |
+| `b3e75b2` | Setup review: `.gitattributes`, Commands, CI notes |
+| `57a61ef` | S0: plan, ADRs 0001–0006, git pitfalls, test harness |
+| `0b1058a` | S0 review fixes |
+| `f3f6faf` | S1: `next-version` walking skeleton, CI |
+| `892594b` | S2: git history edge cases |
+| `b7bca68` | ADR 0006: `0.0.0` prerelease |
+| `957e499` | S3: `changelog` |
+| `8dd5fc3` | S4: `release` |
+| `7a6bfaf` | S4 review fixes; ADR 0007 (release check order) |
+| *(this commit)* | S5: packaging, README, CI packaging job, this file |
+
+## Transcripts
+
+`scripts/export-transcripts.sh` copies the Claude Code session and subagent transcripts into
+`ai-transcripts/`. That folder is gitignored, because transcripts must be reviewed by hand
+before they're shared. ✍ **to complete:** where the reviewed copies are attached.

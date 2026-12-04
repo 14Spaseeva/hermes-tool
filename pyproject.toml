@@ -1,0 +1,18 @@
+[build-system]
+# Only needed to build or install; the tool itself has no third-party dependencies.
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hermes-release"
+version = "0.1.0"
+description = "Next version, changelog and release tags for the components of a git monorepo"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+hermes = "hermes.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["hermes", "hermes.*"]

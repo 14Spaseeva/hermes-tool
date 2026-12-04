@@ -7,3 +7,7 @@ __pycache__/
 .venv/
 .DS_Store
 .claude/settings.local.json
+# Build output (pip wheel / pip install .)
+/build/
+/dist/
+*.egg-info/
