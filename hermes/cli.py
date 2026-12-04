@@ -9,7 +9,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from hermes import app
+from hermes import __version__, app
 from hermes.core.changelog import render
 from hermes.core.versioning import ReleasePlan
 from hermes.git import EmptyRepository, GitError, NotARepository, SubprocessGit
@@ -64,6 +64,7 @@ def _parser() -> argparse.ArgumentParser:
         prog="hermes",
         description="Version, changelog and release tags for components of a git monorepo.",
     )
+    parser.add_argument("--version", action="version", version=f"hermes {__version__}")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
     next_version = commands.add_parser("next-version", help="print the next version, or 'none'")
     next_version.add_argument("component")

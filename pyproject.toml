@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hermes-release"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Next version, changelog and release tags for the components of a git monorepo"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -16,3 +16,6 @@ hermes = "hermes.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["hermes", "hermes.*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "hermes.__version__" }

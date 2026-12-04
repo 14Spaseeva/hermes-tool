@@ -136,7 +136,9 @@ Draft suggestions (✍ **to complete** in my own words):
 | `7a6bfaf` | S4 review fixes; ADR 0007 (release check order) |
 | `87fc2df` | S5: packaging, README, CI packaging job, this file |
 | `793ab1c` | S5 review fixes |
-| *(this commit)* | CI ran green on GitHub; README and this file updated |
+| `8c296ba` | CI ran green on GitHub; README and this file updated |
+| `d89147b` | ADRs 0001, 0002, 0004–0006 accepted |
+| *(next)* | `hermes --version`, release-tag check script with tests, README install from GitHub Releases; tagged `v0.1.0` |
 
 ## Transcripts
 

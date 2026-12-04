@@ -1,105 +1,273 @@
 # hermes
 
-`hermes` releases the components of a git monorepo. Each directory under `components/` has
-its own version. From the git history since a component's last release tag, `hermes` works
-out the next [semantic version](https://semver.org) and a Markdown changelog, and creates the
-release tag `<component>/vX.Y.Z`. Commit messages follow
-[Conventional Commits](https://www.conventionalcommits.org).
+`hermes` releases the components of a git monorepo, each with its own version. It reads the
+git history since a component's last release tag and does three things:
 
-At runtime it needs only Python 3.10+ and git. `pip install .` downloads `setuptools` to build
-the package, so the first install needs network access.
+- works out the next [semantic version](https://semver.org) from
+  [Conventional Commit](https://www.conventionalcommits.org) messages
+- writes a Markdown changelog for that version
+- creates the annotated release tag `<component>/vX.Y.Z`
+
+It replaces working out versions and changelogs by hand. At runtime it needs only Python 3.10+
+and git, with no other dependencies.
 
 ## Install
 
-```bash
-git clone <this repository> hermes-tool
-python3 -m pip install ./hermes-tool      # or: pipx install ./hermes-tool
-hermes --help
-```
+Each `hermes` release is published as a wheel on
+[GitHub Releases](https://github.com/14Spaseeva/hermes-tool/releases). That's this project's
+package registry: GitHub Packages has no Python registry.
 
-Run it without installing (Python only):
+**A specific release** (the current one is `v0.1.0`):
 
 ```bash
-PYTHONPATH=/path/to/hermes-tool python3 -m hermes --help
+python3 -m pip install https://github.com/14Spaseeva/hermes-tool/releases/download/v0.1.0/hermes_release-0.1.0-py3-none-any.whl
+hermes --version          # hermes 0.1.0
 ```
 
-Prefer the installed `hermes` command. `python -m hermes` imports from the current directory
-first, so inside a repository that has its own `hermes/` folder it would run the wrong code.
+**The latest release.** Its wheel's filename carries the version, so look it up through
+`releases/latest`:
 
-## Use
+```bash
+# with the GitHub CLI
+gh release download --repo 14Spaseeva/hermes-tool --pattern '*.whl' --dir hermes-dist
+python3 -m pip install hermes-dist/hermes_release-*.whl
 
-Run it anywhere inside the repository you want to release:
+# or with curl only
+url=$(curl -fsSL https://api.github.com/repos/14Spaseeva/hermes-tool/releases/latest \
+  | python3 -c 'import json,sys; print(next(a["browser_download_url"] for a in json.load(sys.stdin)["assets"] if a["name"].endswith(".whl")))')
+python3 -m pip install "$url"
+```
+
+`pipx install <url or file>` works the same way and keeps `hermes` in its own environment.
+Installing a release wheel needs no build step and no other downloads.
+
+**From source** (for development):
+
+```bash
+git clone https://github.com/14Spaseeva/hermes-tool.git
+python3 -m pip install ./hermes-tool                       # installs the `hermes` command
+PYTHONPATH=$PWD/hermes-tool python3 -m hermes --help       # or run it without installing
+```
+
+Installing from source downloads `setuptools` to build the package. Prefer the installed
+`hermes` command: `python -m hermes` imports from the current directory first, so inside a
+repository with its own `hermes/` folder it would run the wrong code.
+
+## Quick start
+
+With `hermes` installed, try it on the example repository the project uses for its tests,
+built by `make-fixture.sh`. The fixture is deterministic, so you'll see exactly the hashes
+shown here.
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/14Spaseeva/hermes-tool/v0.1.0/make-fixture.sh
+bash make-fixture.sh demo        # a monorepo with components core, cli, web, agent
+cd demo
+```
+
+**Ask what each component's next version is:**
 
 ```console
 $ hermes next-version core
 warning: ignoring non-conventional commit ac1e42b: Update stuff
 2.0.0
+$ hermes next-version cli
+3.0.0
+$ hermes next-version web
+none
+$ hermes next-version agent
+0.1.0
+```
 
-$ hermes changelog core
-## core 2.0.0
+- `core` gets a major bump: one commit has a `BREAKING CHANGE:` footer.
+- The warning on stderr names a commit that isn't a Conventional Commit, so it was skipped.
+- `web` has only `docs` and `chore` commits since its last release, so it needs no release.
+- `agent` has never been released, so it starts from `0.0.0`.
+
+**Read the changelog:**
+
+```console
+$ hermes changelog cli
+## cli 3.0.0
 
 ### Breaking changes
-- drop legacy config loader (60d871e)
+- rename --out to --output (33b29f0)
+
+### Features
+- add --dry-run flag (36a73fa)
 
 ### Fixes
 - normalize path separators (60cf586)
-- retry on HTTP 503 (64d8d3b)
+```
 
-$ hermes release core              # dry run
+The scope doesn't decide which component a commit belongs to; the files it changes do.
+`add --dry-run flag` is written as `feat(core): …`, but it only changes files in `cli`, so it's
+listed here.
+
+**Release:**
+
+```console
+$ hermes release core
+warning: ignoring non-conventional commit ac1e42b: Update stuff
 would create tag core/v2.0.0 at 53e9dc3 (dry run; use --apply)
 
 $ hermes release core --apply
+warning: ignoring non-conventional commit ac1e42b: Update stuff
 created tag core/v2.0.0 at 53e9dc3
 
-$ hermes release core --apply      # safe to repeat
+$ hermes release core --apply
 already released core/v2.0.0 at HEAD (53e9dc3)
 
-$ git push origin core/v2.0.0      # hermes never pushes
+$ git tag -n20 core/v2.0.0
+core/v2.0.0     Release core/v2.0.0
+
+    ## core 2.0.0
+
+    ### Breaking changes
+    - drop legacy config loader (60d871e)
+
+    ### Fixes
+    - normalize path separators (60cf586)
+    - retry on HTTP 503 (64d8d3b)
+
+$ git push origin core/v2.0.0       # hermes never pushes; that's up to you
 ```
 
-Results go to **stdout**. Warnings and errors go to **stderr**, so
-`v=$(hermes next-version core)` is safe in scripts.
+`release` is a dry run unless you pass `--apply`, and running it again is safe. The tag message
+is the changelog.
 
-| Command | Prints | Notes |
+## Releasing a component, step by step
+
+From anywhere inside the repository, on the commit you want to release:
+
+1. `hermes next-version <component>` shows what the version will be, or `none`.
+2. `hermes changelog <component>` lets you check the notes.
+3. `hermes release <component>` is a dry run that shows the tag it would create.
+4. `hermes release <component> --apply` creates the tag.
+5. `git push origin <component>/vX.Y.Z` publishes it.
+
+`release` won't create a tag while tracked files have uncommitted changes. It lists them:
+
+```console
+$ hermes release cli
+error: uncommitted changes in tracked files; commit or stash them first:
+  README.md
+```
+
+Untracked files, such as `.DS_Store`, don't count.
+
+### Maintenance branches
+
+`hermes` only looks at tags reachable from the commit you're on. Check out a maintenance
+branch and you get versions for that line. In the `hotfix` fixture, `core/v2.0.0` exists on
+`main`, but HEAD is on `release/core-1.x`:
+
+```console
+$ git branch --show-current
+release/core-1.x
+$ hermes next-version core
+1.4.1
+$ hermes changelog core
+## core 1.4.1
+
+### Fixes
+- patch CVE in YAML parser (5687c1a)
+$ hermes release core --apply
+created tag core/v1.4.1 at 5687c1a
+```
+
+### Prereleases
+
+`hermes` reads prerelease tags and compares them by semver rules, so `rc.10` beats `rc.9`. The
+next fix finalises the prerelease (`prerelease` fixture):
+
+```console
+$ git tag -l 'core/v2.0.0-rc.*' --sort=-version:refname | head -2
+core/v2.0.0-rc.10
+core/v2.0.0-rc.9
+$ hermes next-version core
+2.0.0
+$ hermes changelog core
+## core 2.0.0
+
+### Fixes
+- final polish before 2.0.0 (8b036c1)
+```
+
+`hermes` never creates prerelease tags itself.
+
+## Commands
+
+| Command | stdout | Notes |
 |---|---|---|
-| `next-version <c>` | `X.Y.Z` or `none` | |
-| `changelog <c>` | Markdown, with *Breaking changes* / *Features* / *Fixes* | Nothing to release: empty stdout, a note on stderr |
-| `release <c> [--apply]` | what it did or would do | Dry run unless `--apply`. Refuses on uncommitted tracked changes |
+| `hermes next-version <c>` | `X.Y.Z` or `none` | |
+| `hermes changelog <c>` | Markdown: *Breaking changes* / *Features* / *Fixes*, empty sections left out | With nothing to release, stdout is empty and `no release needed for <c>` goes to stderr |
+| `hermes release <c>` | `would create tag …` | Dry run: changes nothing |
+| `hermes release <c> --apply` | `created tag …` | Creates the annotated tag on HEAD |
+
+`release` can also print `already released <tag> at HEAD (…)` or `nothing to release for <c>`.
+Both mean there's nothing to do, and both exit 0.
+
+### Scripts and CI
+
+Results go to **stdout**. Warnings and errors go to **stderr**, so this is safe:
+
+```bash
+version=$(hermes next-version core)
+```
 
 | Exit code | Meaning |
 |---|---|
 | 0 | success, including `none`, "nothing to release" and "already released" |
-| 1 | refused or failed: dirty tree, shallow clone, version tag already exists elsewhere, no committer identity, git error |
-| 2 | usage error: unknown component, not a git repository, no commits, bad arguments |
+| 1 | refused or failed: uncommitted changes, shallow clone, the version tag already exists on another commit, no git committer identity, a git error |
+| 2 | usage error: unknown component, not a git repository, a repository with no commits, bad arguments |
 
-### Rules
+To release every component that needs it, run a loop like this. It's safe to rerun, because
+components with nothing to release, or already tagged on this commit, exit 0
+([ADR 0007](docs/adr/0007-release-check-order.md)):
 
-- **Components** are the directories under `components/` in HEAD's tree.
-- **A commit belongs to a component** when it changes a file in that component's directory.
-  The commit's scope doesn't matter, and one commit can belong to several components.
+```bash
+for c in $(git ls-tree -d --name-only HEAD components/ | sed 's|components/||'); do
+  hermes release "$c" --apply
+done
+```
+
+In CI, check out the **full history and tags**. On GitHub Actions that's
+`actions/checkout` with `fetch-depth: 0`. A shallow clone would look like "never released",
+so `hermes` refuses to run on one rather than print a wrong version.
+
+Other errors, as they appear:
+
+```console
+$ hermes next-version nope
+error: unknown component 'nope' (known: agent, cli, core, web)
+$ hermes next-version agent        # on the hotfix branch, agent doesn't exist yet
+error: unknown component 'agent' (known: cli, core, web)
+```
+
+## How versions are worked out
+
+- **Components** are the directories under `components/` in the commit you're on (HEAD's tree,
+  not the disk).
+- **A commit belongs to a component** when it changes a file inside that component's
+  directory. The commit's scope doesn't matter, and one commit can belong to several
+  components.
 - **The current version** is the highest semver among the component's *annotated* tags that
   are reachable from HEAD, or `0.0.0` if there are none. Lightweight tags, tags on other
-  branches and tags that aren't strict semver are ignored.
+  branches and names that aren't strict semver are ignored.
 - **The next version:**
-  - a breaking change (`type!:` or a `BREAKING CHANGE:` / `BREAKING-CHANGE:` footer) raises
+  - a breaking change (`type!:`, or a `BREAKING CHANGE:` / `BREAKING-CHANGE:` footer) raises
     the major version
   - `feat` raises the minor version, and `fix` the patch version
-  - other types don't need a release on their own
-  - the biggest bump wins
-  - after a prerelease, a fix finalises it (`2.0.0-rc.10` → `2.0.0`, [ADR 0006](docs/adr/0006-bump-after-prerelease.md))
-- **Non-conventional commits** are skipped, with a warning.
+  - other types (`docs`, `chore`, `refactor`, …) don't need a release on their own
+  - the biggest bump wins, and the same rules apply below 1.0.0
+  - a prerelease is finalised by the next change that fits inside it
+    ([ADR 0006](docs/adr/0006-bump-after-prerelease.md))
+- **Non-conventional commits** are skipped, with a warning on stderr.
 - **The changelog** lists each commit's description and short hash, newest first. A breaking
-  commit appears only under *Breaking changes*.
-- **`release`** creates an annotated tag on HEAD whose message is the changelog. It refuses to
-  create one while tracked files have uncommitted changes
-  ([ADR 0007](docs/adr/0007-release-check-order.md) explains why "already released" and "nothing
-  to release" are still reported). Untracked files don't count
-  ([ADR 0003](docs/adr/0003-dirty-tree-tracked-only.md)). If HEAD already has a release tag
-  for the component, it says so and does nothing.
-- **CI checkouts** need full history and tags (`fetch-depth: 0` on GitHub Actions). On a
-  shallow clone `hermes` refuses instead of guessing.
+  commit appears only under *Breaking changes* ([ADR 0004](docs/adr/0004-changelog-layout.md)).
 
-The decisions the brief left open are recorded in [docs/adr/](docs/adr/).
+Every decision the brief left open is recorded in [docs/adr/](docs/adr/).
 
 ## Develop and test
 
@@ -107,19 +275,23 @@ The decisions the brief left open are recorded in [docs/adr/](docs/adr/).
 python3 -m unittest discover -s tests -t . -v
 ```
 
-The tests use only the standard library ([ADR 0001](docs/adr/0001-stdlib-unittest.md)) and
-need bash and git. They never use your local `fixture/`. Each test builds a fresh repository
-with [make-fixture.sh](make-fixture.sh) in a temporary folder, with your git config shut out.
+```
+Ran 115 tests in 14.6s
 
-| Folder | What |
-|---|---|
-| `tests/acceptance/` | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures; the expected outputs live here |
-| `tests/git/` | git edge cases, one or more per pitfall in [AGENTS.md](AGENTS.md): lightweight, nested and unreachable tags, merges, subdirectories, detached HEAD, shallow clones, empty repos |
-| `tests/unit/` | the pure core: semver, Conventional Commits, bumps, changelog rendering |
+OK
+```
 
-Build a fixture to try things by hand: `./make-fixture.sh fixture [base|hotfix|prerelease]`.
+The tests use only the standard library ([ADR 0001](docs/adr/0001-stdlib-unittest.md)) and need
+bash and git. They never touch a local `fixture/`. Each test builds a fresh repository with
+[make-fixture.sh](make-fixture.sh) in a temporary folder, with your own git config shut out.
 
-### Layout
+| Folder | Tests | What |
+|---|---|---|
+| `tests/acceptance/` | 59 | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures (the expected outputs live here), plus the tool's own version, release-tag check and README download link |
+| `tests/git/` | 25 | git edge cases, at least one per pitfall in [AGENTS.md](AGENTS.md): lightweight, nested and unreachable tags, merges, subdirectories, detached HEAD, shallow clones, empty repos |
+| `tests/unit/` | 31 | the pure core: semver, Conventional Commits, bumps, changelog rendering |
+
+To try things by hand, build a fixture: `./make-fixture.sh fixture [base|hotfix|prerelease]`.
 
 ```
 hermes/cli.py        arguments, output, exit codes
@@ -130,23 +302,32 @@ hermes/git.py        the only module that runs git
 
 ### CI
 
-[.github/workflows/ci.yml](.github/workflows/ci.yml) runs the tests on Linux, macOS and
-Windows (Python 3.14), plus Linux with Python 3.10. A green build uploads the wheel as an artifact
-named after the build number (`hermes-build-<n>`). Pushing a `vX.Y.Z` tag that matches `pyproject.toml` publishes a GitHub
-Release.
+[.github/workflows/ci.yml](.github/workflows/ci.yml) runs the tests on Linux, macOS and Windows
+(Python 3.14), and on Linux with Python 3.10. All jobs pass. A green build also builds the wheel,
+smoke-tests the installed `hermes` command, and uploads the wheel as an artifact named after the
+build number (`hermes-build-<n>`).
+
+### Releasing hermes itself
+
+1. Bump `__version__` in [hermes/__init__.py](hermes/__init__.py). That's the only place;
+   `pyproject.toml` reads it from there.
+2. Update the pinned download link under [Install](#install). A test fails until you do.
+3. Commit, then push an annotated tag: `git tag -a vX.Y.Z -m "hermes vX.Y.Z" && git push origin vX.Y.Z`.
+
+CI runs the tests and builds the wheel. Then
+[scripts/check-release-tag.sh](scripts/check-release-tag.sh) checks that the tag is exactly
+`v<__version__>`, and CI publishes the GitHub Release with the wheel attached.
 
 ## Status and next steps
 
-Done: the three commands and the rules above, with tests, including the hotfix and prerelease
-scenarios. CI passes on GitHub Actions on Linux, macOS and Windows (Python 3.14) and on Linux
-with Python 3.10, and the package job builds and smoke-tests the wheel.
+Done: the three commands and every rule above, tested on all three fixture scenarios and
+green in CI on Linux, macOS and Windows. Released as `v0.1.0` on GitHub Releases.
 
 Not done yet:
-- **The Release publishing step hasn't run.** It only runs on a `vX.Y.Z` tag, and none has
-  been pushed yet.
 - **No linter** in CI.
-- **No `--push`.** `release` creates the tag locally.
+- **No `--push`:** `release` only creates the tag locally.
 - **No way to create prereleases** (for example `release --pre rc`). `hermes` reads them but
   never writes them.
 - **No machine-readable output** (`--json`) for pipelines.
-- **No command that loops over every component** (for example `hermes status`).
+- **No command listing all components and their next versions** (for example
+  `hermes status`). The loop above covers releasing them all.

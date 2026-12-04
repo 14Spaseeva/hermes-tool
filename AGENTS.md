@@ -56,6 +56,7 @@ than zero tests.
 | Run the tool | `pip install .` then `hermes <command> <component>` inside the target repo (`python3 -m hermes` with this repo on `PYTHONPATH` also works, but a `hermes/` folder in the target repo would shadow it) |
 | Build a fixture by hand | `./make-fixture.sh fixture [base\|hotfix\|prerelease]` |
 | Export AI transcripts | `scripts/export-transcripts.sh` (writes to the gitignored `ai-transcripts/`) |
+| Release hermes itself | bump `__version__` in `hermes/__init__.py` and the README link, commit, push an annotated `vX.Y.Z` tag; CI checks it with `scripts/check-release-tag.sh` and publishes a GitHub Release |
 
 
 ## Architecture
