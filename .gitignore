@@ -1,0 +1,9 @@
+# Built by make-fixture.sh; tests build their own fixtures in temporary folders
+/fixture/
+# Exported AI transcripts are reviewed by hand before they are shared
+/ai-transcripts/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+.claude/settings.local.json
