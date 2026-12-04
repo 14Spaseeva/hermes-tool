@@ -104,11 +104,19 @@ class SubprocessGit:
         return [path.split("/", 1)[1] for path in out.split("\0") if path]
 
     def annotated_tags(self, component: str) -> list[TagRef]:
-        # Pitfalls 1 and 2: annotated only, reachable from HEAD only. The ref pattern matches
-        # refs/tags/<component>/... but not <component>-other/...; names are parsed in core.
+        """Annotated tags of the component reachable from HEAD (pitfalls 1 and 2)."""
+        return self._annotated_tags(component, "--merged=HEAD")
+
+    def annotated_tags_at_head(self, component: str) -> list[TagRef]:
+        """Annotated tags of the component on HEAD itself (pitfall 9)."""
+        return self._annotated_tags(component, "--points-at=HEAD")
+
+    def _annotated_tags(self, component: str, selector: str) -> list[TagRef]:
+        # The ref pattern matches refs/tags/<component>/... but not <component>-other/...
+        # (pitfall 4); names are parsed strictly in core (pitfall 3).
         out = self._git(
             "for-each-ref",
-            "--merged=HEAD",
+            selector,
             "--format=%(objecttype)%00%(refname:strip=2)%00%(*objecttype)%00%(*objectname)",
             f"refs/tags/{component}",
         )
@@ -152,3 +160,43 @@ class SubprocessGit:
                 short_hash, message = record.split(_FIELD, 1)
                 commits.append(RawCommit(short_hash, message.strip()))
         return commits
+
+    def head(self) -> str:
+        return self._git("rev-parse", "HEAD").strip()
+
+    def short(self, commit: str) -> str:
+        return self._git("rev-parse", "--short", commit).strip()
+
+    def dirty_paths(self) -> list[str]:
+        """Tracked files with staged or unstaged changes (ADR 0003, pitfall 8)."""
+        out = self._git("status", "--porcelain=v1", "-z", "--untracked-files=no")
+        entries = out.split("\0")
+        paths = []
+        i = 0
+        while i < len(entries):
+            entry = entries[i]
+            i += 1
+            if not entry:
+                continue
+            # "XY path"; a rename or copy is followed by an extra entry with the old path.
+            paths.append(entry[3:])
+            if entry[0] in "RC":
+                i += 1
+        return paths
+
+    def tag_commit(self, name: str) -> str | None:
+        """What an existing tag of any kind points at (its commit when there is one), or None."""
+        ref = f"refs/tags/{name}"
+        try:
+            self._git("show-ref", "--verify", "--quiet", ref)
+        except GitError:
+            return None
+        try:
+            return self._git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").strip()
+        except GitError:
+            return self._git("rev-parse", ref).strip()
+
+    def create_tag(self, name: str, message: str) -> None:
+        # verbatim: the default "strip" cleanup deletes lines starting with '#', which are
+        # exactly the changelog's Markdown headings.
+        self._git("tag", "--annotate", "--cleanup=verbatim", "--message", message, name, "HEAD")

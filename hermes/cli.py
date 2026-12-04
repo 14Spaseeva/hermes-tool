@@ -45,6 +45,20 @@ def _changelog(git: SubprocessGit, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _release(git: SubprocessGit, args: argparse.Namespace) -> int:
+    result = app.release(git, args.component, apply=args.apply)
+    _warn_skipped(result.plan)
+    if result.outcome is app.Outcome.ALREADY_RELEASED:
+        print(f"already released {result.tag} at HEAD ({result.head})")
+    elif result.outcome is app.Outcome.NOTHING_TO_RELEASE:
+        print(f"nothing to release for {args.component}")
+    elif result.outcome is app.Outcome.WOULD_CREATE:
+        print(f"would create tag {result.tag} at {result.head} (dry run; use --apply)")
+    else:
+        print(f"created tag {result.tag} at {result.head}")
+    return EXIT_OK
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="hermes",
@@ -57,6 +71,12 @@ def _parser() -> argparse.ArgumentParser:
     changelog = commands.add_parser("changelog", help="print the Markdown changelog for the next version")
     changelog.add_argument("component")
     changelog.set_defaults(handler=_changelog)
+    release = commands.add_parser(
+        "release", help="create the release tag on HEAD (dry run unless --apply)"
+    )
+    release.add_argument("component")
+    release.add_argument("--apply", action="store_true", help="create the tag")
+    release.set_defaults(handler=_release)
     return parser
 
 
@@ -73,6 +93,11 @@ def main(argv: list[str] | None = None) -> int:
     except (NotARepository, EmptyRepository, app.UnknownComponent) as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_USAGE
-    except GitError as error:
+    except app.DirtyTree as error:
+        print(f"error: {error}:", file=sys.stderr)
+        for path in error.paths:
+            print(f"  {path}", file=sys.stderr)
+        return EXIT_FAILED
+    except (app.TagExists, GitError) as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED

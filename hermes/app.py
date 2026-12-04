@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import enum
+from dataclasses import dataclass
 from typing import Protocol
 
+from hermes.core.changelog import render
 from hermes.core.commits import RawCommit
 from hermes.core.semver import SemVer
 from hermes.core.versioning import ReleasePlan, TagRef, current_release, plan_release
@@ -14,7 +17,19 @@ class GitPort(Protocol):
 
     def annotated_tags(self, component: str) -> list[TagRef]: ...
 
+    def annotated_tags_at_head(self, component: str) -> list[TagRef]: ...
+
     def commits_since(self, component: str, since_commit: str | None) -> list[RawCommit]: ...
+
+    def head(self) -> str: ...
+
+    def short(self, commit: str) -> str: ...
+
+    def dirty_paths(self) -> list[str]: ...
+
+    def tag_commit(self, name: str) -> str | None: ...
+
+    def create_tag(self, name: str, message: str) -> None: ...
 
 
 class UnknownComponent(Exception):
@@ -25,6 +40,38 @@ class UnknownComponent(Exception):
         super().__init__(f"unknown component '{component}' (known: {listed})")
 
 
+class DirtyTree(Exception):
+    """Spec rule 11: release refuses on uncommitted changes to tracked files (ADR 0003)."""
+
+    def __init__(self, paths: list[str]):
+        self.paths = paths
+        super().__init__("uncommitted changes in tracked files; commit or stash them first")
+
+
+class TagExists(Exception):
+    """The version tag already exists, but not as a release on HEAD (pitfall 9)."""
+
+    def __init__(self, name: str, commit: str):
+        self.name = name
+        self.commit = commit
+        super().__init__(f"tag {name} already exists on {commit}; not overwriting it")
+
+
+class Outcome(enum.Enum):
+    ALREADY_RELEASED = "already released"
+    NOTHING_TO_RELEASE = "nothing to release"
+    WOULD_CREATE = "would create"
+    CREATED = "created"
+
+
+@dataclass(frozen=True)
+class ReleaseResult:
+    outcome: Outcome
+    plan: ReleasePlan
+    head: str  # short hash
+    tag: str | None = None
+
+
 def plan(git: GitPort, component: str) -> ReleasePlan:
     known = sorted(git.components())
     if component not in known:
@@ -32,3 +79,27 @@ def plan(git: GitPort, component: str) -> ReleasePlan:
     found = current_release(component, git.annotated_tags(component))
     current, since = found if found else (SemVer(0, 0, 0), None)
     return plan_release(current, git.commits_since(component, since))
+
+
+def release(git: GitPort, component: str, *, apply: bool) -> ReleaseResult:
+    """Spec rule 11. Dry run unless `apply`; safe to run again."""
+    release_plan = plan(git, component)
+    dirty = git.dirty_paths()
+    if dirty:
+        raise DirtyTree(dirty)
+    head = git.short(git.head())
+
+    on_head = current_release(component, git.annotated_tags_at_head(component))
+    if on_head is not None:
+        return ReleaseResult(Outcome.ALREADY_RELEASED, release_plan, head, f"{component}/v{on_head[0]}")
+    if release_plan.next is None:
+        return ReleaseResult(Outcome.NOTHING_TO_RELEASE, release_plan, head)
+
+    tag = f"{component}/v{release_plan.next}"
+    existing = git.tag_commit(tag)
+    if existing is not None:
+        raise TagExists(tag, git.short(existing))
+    if not apply:
+        return ReleaseResult(Outcome.WOULD_CREATE, release_plan, head, tag)
+    git.create_tag(tag, f"Release {tag}\n\n{render(component, release_plan)}")
+    return ReleaseResult(Outcome.CREATED, release_plan, head, tag)

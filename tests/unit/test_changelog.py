@@ -36,6 +36,12 @@ class Render(unittest.TestCase):
     def test_skipped_commits_are_not_listed(self):
         self.assertNotIn("Update stuff", changelog("Update stuff", "fix: real"))
 
+    def test_descriptions_are_copied_verbatim_not_escaped(self):
+        # ADR 0004: the entry is the commit's description. Escaping would mangle `code`,
+        # which authors use on purpose; this records that choice.
+        out = changelog("fix: handle `*_[x](y)` and <b>")
+        self.assertIn("- handle `*_[x](y)` and <b> (h0)\n", out)
+
     def test_nothing_to_release_is_an_error_for_the_caller(self):
         with self.assertRaises(ValueError):
             changelog("docs: only")
