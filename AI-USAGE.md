@@ -138,7 +138,8 @@ Draft suggestions (✍ **to complete** in my own words):
 | `793ab1c` | S5 review fixes |
 | `8c296ba` | CI ran green on GitHub; README and this file updated |
 | `d89147b` | ADRs 0001, 0002, 0004–0006 accepted |
-| *(next)* | `hermes --version`, release-tag check script with tests, README install from GitHub Releases; tagged `v0.1.0` |
+| `c22809a` | `hermes --version`, release-tag check script with tests, README install from GitHub Releases; tagged `v0.1.0` |
+| — | **2026-12-04 20:48 CET: the 90-minute time box is over. I stopped the work here myself.** What's not done is listed under "Status and next steps" in the README. |
 
 ## Transcripts
 
