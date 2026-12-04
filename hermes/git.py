@@ -39,14 +39,19 @@ class GitNotFound(GitError):
     """git itself is missing: a failure of the environment, not of the user's input."""
 
 
+class MissingIdentity(GitError):
+    """git can't tell who is tagging (pitfall 12)."""
+
+
 class ShallowRepository(GitError):
     """Refused: shallow history would silently look like "never released" (pitfall 10)."""
 
 
-def _run(cwd: Path, *args: str) -> str:
+def _run(cwd: Path, *args: str, stdin: str | None = None) -> str:
     try:
         result = subprocess.run(
             ["git", "-C", str(cwd), *_SAFE_CONFIG, *args],
+            input=stdin.encode("utf-8") if stdin is not None else None,
             capture_output=True,
         )
     except FileNotFoundError:
@@ -95,8 +100,8 @@ class SubprocessGit:
             raise EmptyRepository(f"no commits yet on {branch}: {self.top}") from None
         raise GitError(f"HEAD ({branch}) does not point at a commit; the repository may be damaged")
 
-    def _git(self, *args: str) -> str:
-        return _run(self.top, *args)
+    def _git(self, *args: str, stdin: str | None = None) -> str:
+        return _run(self.top, *args, stdin=stdin)
 
     def components(self) -> list[str]:
         # Pitfall 7: HEAD's tree, not the folder on disk.
@@ -178,9 +183,10 @@ class SubprocessGit:
             i += 1
             if not entry:
                 continue
-            # "XY path"; a rename or copy is followed by an extra entry with the old path.
+            # "XY path"; a rename or copy, in either column, is followed by an extra entry
+            # with the old path (Y is R for intent-to-add files, `git add -N`).
             paths.append(entry[3:])
-            if entry[0] in "RC":
+            if entry[0] in "RC" or entry[1] in "RC":
                 i += 1
         return paths
 
@@ -196,7 +202,19 @@ class SubprocessGit:
         except GitError:
             return self._git("rev-parse", ref).strip()
 
-    def create_tag(self, name: str, message: str) -> None:
+    def check_identity(self) -> None:
+        """Fail early, in our words, if `git tag` won't know who is tagging (pitfall 12)."""
+        try:
+            self._git("var", "GIT_COMMITTER_IDENT")
+        except GitError:
+            raise MissingIdentity(
+                "git has no committer identity to sign the tag with; set it with "
+                "`git config user.name \"Your Name\"` and `git config user.email you@example.com`"
+            ) from None
+
+    def create_tag(self, name: str, message: str, commit: str) -> None:
         # verbatim: the default "strip" cleanup deletes lines starting with '#', which are
-        # exactly the changelog's Markdown headings.
-        self._git("tag", "--annotate", "--cleanup=verbatim", "--message", message, name, "HEAD")
+        # exactly the changelog's Markdown headings. The message goes on stdin, not argv:
+        # Windows limits a command line to about 32K characters.
+        # `commit` is the hash that was checked, not "HEAD", which could have moved since.
+        self._git("tag", "--annotate", "--cleanup=verbatim", "--file=-", name, commit, stdin=message)

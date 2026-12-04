@@ -146,7 +146,7 @@ class CliResult:
     stderr: str
 
 
-def run_cli(cwd: Path, *args: str, env: dict[str, str] | None = None) -> CliResult:
+def run_cli(cwd: Path, *args: str, env: dict[str, str | None] | None = None) -> CliResult:
     """Run `python -m hermes <args>` in `cwd`, with stdout and stderr kept apart.
 
     Output is decoded from raw bytes, not read in text mode: text mode turns \r\n into \n,
@@ -156,7 +156,11 @@ def run_cli(cwd: Path, *args: str, env: dict[str, str] | None = None) -> CliResu
     full_env["PYTHONPATH"] = os.pathsep.join(
         p for p in (str(REPO_ROOT), full_env.get("PYTHONPATH", "")) if p
     )
-    full_env.update(env or {})
+    for key, value in (env or {}).items():
+        if value is None:
+            full_env.pop(key, None)  # None removes the variable
+        else:
+            full_env[key] = value
     result = subprocess.run(
         [sys.executable, "-m", "hermes", *args],
         cwd=cwd,

@@ -127,9 +127,29 @@ class DirtyTree(_Release):
         self.assertEqual(result.code, 0, result.stderr)
         self.assertIn("core/v2.0.0", self.tags())
 
+    def test_already_released_wins_over_a_dirty_tree(self):  # ADR 0007
+        self.release("core", "--apply")
+        (self.repo / "README.md").write_text("edited\n")
+        result = self.release("core", "--apply")
+        self.assertEqual((result.code, result.stdout),
+                         (0, "already released core/v2.0.0 at HEAD (53e9dc3)\n"), result.stderr)
+
+    def test_nothing_to_release_wins_over_a_dirty_tree(self):  # ADR 0007
+        (self.repo / "README.md").write_text("edited\n")
+        result = self.release("web", "--apply")
+        self.assertEqual((result.code, result.stdout), (0, "nothing to release for web\n"), result.stderr)
+
     def test_refusal_names_the_files(self):
         (self.repo / "README.md").write_text("edited\n")
         self.assertIn("README.md", self.release("core").stderr)
+
+    def test_worktree_rename_is_listed_once_by_its_new_name(self):
+        # An intent-to-add file makes git report the rename in the Y column (" R new\0old").
+        (self.repo / "README.md").rename(self.repo / "README2.md")
+        git(self.repo, "add", "--intent-to-add", "README2.md")
+        stderr = self.release("core").stderr
+        listed = [line.strip() for line in stderr.splitlines() if line.startswith("  ")]
+        self.assertEqual(listed, ["README2.md"], stderr)
 
     def test_staged_rename_is_listed_once_by_its_new_name(self):
         # porcelain -z puts a rename's old path in an extra entry (pitfall 6).
@@ -137,6 +157,31 @@ class DirtyTree(_Release):
         stderr = self.release("core").stderr
         listed = [line.strip() for line in stderr.splitlines() if line.startswith("  ")]
         self.assertEqual(listed, ["README2.md"], stderr)
+
+
+class Identity(_Release):
+    """Pitfall 12: without a committer identity, say so in our words, before any change."""
+
+    NO_IDENTITY = {
+        "GIT_AUTHOR_NAME": None, "GIT_AUTHOR_EMAIL": None,
+        "GIT_COMMITTER_NAME": None, "GIT_COMMITTER_EMAIL": None,
+        "EMAIL": None,
+        # Stop git from inventing user@hostname, as many CI images and fresh machines do.
+        "GIT_CONFIG_COUNT": "5",
+        "GIT_CONFIG_KEY_4": "user.useConfigOnly",
+        "GIT_CONFIG_VALUE_4": "true",
+    }
+
+    def test_missing_identity_is_reported_clearly_in_dry_run_and_apply(self):
+        before = self.tags()
+        for flags in ((), ("--apply",)):
+            with self.subTest(flags=flags):
+                result = run_cli(self.repo, "release", "core", *flags, env=self.NO_IDENTITY)
+                self.assertEqual(result.code, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("user.name", result.stderr)
+                self.assertNotIn("fatal:", result.stderr)
+        self.assertEqual(self.tags(), before)
 
 
 class NothingToRelease(_Release):

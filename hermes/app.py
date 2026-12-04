@@ -29,7 +29,9 @@ class GitPort(Protocol):
 
     def tag_commit(self, name: str) -> str | None: ...
 
-    def create_tag(self, name: str, message: str) -> None: ...
+    def check_identity(self) -> None: ...
+
+    def create_tag(self, name: str, message: str, commit: str) -> None: ...
 
 
 class UnknownComponent(Exception):
@@ -84,22 +86,27 @@ def plan(git: GitPort, component: str) -> ReleasePlan:
 def release(git: GitPort, component: str, *, apply: bool) -> ReleaseResult:
     """Spec rule 11. Dry run unless `apply`; safe to run again."""
     release_plan = plan(git, component)
-    dirty = git.dirty_paths()
-    if dirty:
-        raise DirtyTree(dirty)
-    head = git.short(git.head())
+    head_commit = git.head()
+    head = git.short(head_commit)
 
+    # ADR 0007: the outcomes that write nothing come first, so a loop over all components
+    # stays idempotent; the dirty-tree check only guards a tag that is about to be made.
     on_head = current_release(component, git.annotated_tags_at_head(component))
     if on_head is not None:
         return ReleaseResult(Outcome.ALREADY_RELEASED, release_plan, head, f"{component}/v{on_head[0]}")
     if release_plan.next is None:
         return ReleaseResult(Outcome.NOTHING_TO_RELEASE, release_plan, head)
+    dirty = git.dirty_paths()
+    if dirty:
+        raise DirtyTree(dirty)
 
     tag = f"{component}/v{release_plan.next}"
     existing = git.tag_commit(tag)
     if existing is not None:
         raise TagExists(tag, git.short(existing))
+    # In the dry run too: "would create" should mean --apply will work.
+    git.check_identity()
     if not apply:
         return ReleaseResult(Outcome.WOULD_CREATE, release_plan, head, tag)
-    git.create_tag(tag, f"Release {tag}\n\n{render(component, release_plan)}")
+    git.create_tag(tag, f"Release {tag}\n\n{render(component, release_plan)}", head_commit)
     return ReleaseResult(Outcome.CREATED, release_plan, head, tag)

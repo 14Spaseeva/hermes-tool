@@ -88,7 +88,7 @@ Dependencies point down only. The package names are a proposal, to be settled in
 5. Commit messages that aren't Conventional Commits are skipped, with a warning on **stderr**;
    stdout must stay usable in scripts.
 6. Compare versions with real semver precedence (`rc.10` is greater than `rc.2`).
-7. Behaviour the brief leaves open is decided in ADRs 0001–0006 (`docs/adr/`): test runner,
+7. Behaviour the brief leaves open is decided in ADRs 0001–0007 (`docs/adr/`): test runner,
    current version, dirty tree, changelog layout, `release` with nothing to release, bumping
    after a prerelease. Follow them; don't re-decide. A question with no ADR: stop and propose
    one; don't decide it silently in code.
