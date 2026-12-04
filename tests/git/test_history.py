@@ -144,7 +144,6 @@ class Merges(_GitCase):
         self.repo.tag("core/v1.0.0")
 
     def test_feature_merged_with_no_ff_bumps_without_a_merge_warning(self):  # pitfall 5
-        # "Counted once" is only visible in the changelog; tests/acceptance covers it in S3.
         repo = self.repo
         repo.git("switch", "-q", "-c", "side")
         repo.commit("feat(core): from side", "components/core/side.txt")
@@ -153,6 +152,9 @@ class Merges(_GitCase):
         repo.git("merge", "-q", "--no-ff", "side", "-m", "Merge branch 'side'")
         result = self.assertNext(repo, "core", "1.1.0")
         self.assertEqual(result.stderr, "", "merge commits must not be reported as non-conventional")
+        changelog = run_cli(repo.path, "changelog", "core")
+        self.assertEqual(changelog.stdout.count("from side"), 1, changelog.stdout)
+        self.assertNotIn("Merge", changelog.stdout)
 
     def test_side_change_discarded_by_the_merge_still_counts(self):  # pitfall 5
         # The merge keeps main's tree, so default history simplification would hide the side

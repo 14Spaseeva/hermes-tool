@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from hermes import app
+from hermes.core.changelog import render
 from hermes.core.versioning import ReleasePlan
 from hermes.git import EmptyRepository, GitError, NotARepository, SubprocessGit
 
@@ -33,6 +34,17 @@ def _next_version(git: SubprocessGit, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _changelog(git: SubprocessGit, args: argparse.Namespace) -> int:
+    plan = app.plan(git, args.component)
+    _warn_skipped(plan)
+    if plan.next is None:
+        # Empty stdout lets a script test for "nothing to release" (ADR 0004).
+        print(f"no release needed for {args.component}", file=sys.stderr)
+        return EXIT_OK
+    print(render(args.component, plan), end="")
+    return EXIT_OK
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="hermes",
@@ -42,6 +54,9 @@ def _parser() -> argparse.ArgumentParser:
     next_version = commands.add_parser("next-version", help="print the next version, or 'none'")
     next_version.add_argument("component")
     next_version.set_defaults(handler=_next_version)
+    changelog = commands.add_parser("changelog", help="print the Markdown changelog for the next version")
+    changelog.add_argument("component")
+    changelog.set_defaults(handler=_changelog)
     return parser
 
 
