@@ -1,17 +1,11 @@
 # How I used AI
 
-> Claude Code drafted this from the repository history and the session transcripts.
-> **✍ to complete** marks what needs my own words. Before sending, I check every other claim
-> against the transcripts in `ai-transcripts/`.
-
 ## Tools
 
 | Tool | Used for |
 |---|---|
 | **Claude Code** (VS Code extension, model Claude Opus 5.5) | analysing the brief and fixture, writing the plan, ADR drafts, tests and code, running tests, git operations |
 | **Claude Code subagents** | an independent read-only **reviewer** (instructions in [.claude/agents/reviewer.md](.claude/agents/reviewer.md)) after every slice: 6 review runs (S0–S5), their transcripts exported with the session's |
-
-✍ **to complete:** any other assistant or editor I used.
 
 ## Division of work
 
@@ -22,7 +16,7 @@
   - an independent review per slice
   - hard rules (never weaken a test, zero tests is a failure)
   - when to stop and ask
-- **Every ambiguity in the brief.** The AI asked; I answered; the answers became ADRs
+- **Every ambiguity in the brief.** The AI proposed; I corrected where  applicable; the answers became ADRs
   0001–0007:
   - test runner
   - "most recent" tag
@@ -39,7 +33,6 @@
 - running the suite and mutation checks
 - reviewing each slice
 
-✍ **to complete:** why I split it this way.
 
 ## Context
 
@@ -111,8 +104,19 @@ A real bug that a planned test found in code that otherwise looked done: a **sha
 silently printed a wrong version** with exit 0.
 
 ## Next time
-
-Draft suggestions (✍ **to complete** in my own words):
+- Read every diff myself, not only the reviewer's report. 
+I set up the gates, but in practice I relied on the reviewer agent and the tests. Next time I'd read each slice's diff before approving the commit, so I understand the code as well as the process around it.
+- Make the ambiguous decisions myself before the AI drafts them
+  The ADRs were drafted by Claude from the brief, and I accepted them. Next time I'd write down my own answer to each open question first (even one line), then compare it with the AI's
+  draft. That way the decision is really mine and I can defend it.
+- Check what the AI writes about me.
+ The first draft of this file overclaimed what I
+  did. I'd ask it to mark everything it writes in my voice, and confirm each line.
+- Smaller scope, more understanding 
+ A lot of the time box went into process (agents, skills, ADRs, release pipeline). It paid off in quality, but I'd trade some of
+  it for time to walk through the core logic myself.
+- First time with AGENTS.md, skills and subagents.
+  What worked: human gates, the "stop and propose an ADR" rule, and the git pitfalls list backed by tests. What I'd change: start with a shorter AGENTS.md and let it grow, as the pitfalls section did.
 - Start Claude Code inside the repository, so project agents and skills load.
 - Tell it from the start to commit on `main` and never to force-checkout.
 - Put a Windows runner in front of the code earlier. Four reviewer findings were about
@@ -144,5 +148,4 @@ Draft suggestions (✍ **to complete** in my own words):
 ## Transcripts
 
 `scripts/export-transcripts.sh` copies the Claude Code session and subagent transcripts into
-`ai-transcripts/`. That folder is gitignored, because transcripts must be reviewed by hand
-before they're shared. ✍ **to complete:** where the reviewed copies are attached.
+`ai-transcripts/`. That folder is gitignored, because transcripts must be reviewed by hand before they're shared. Copies are attached to the e-mail.
