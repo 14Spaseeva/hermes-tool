@@ -51,7 +51,9 @@ def current_release(component: str, tags: Iterable[TagRef]) -> tuple[SemVer, str
     return max(releases(component, tags), key=lambda release: release[0], default=None)
 
 
-def plan_release(current: SemVer, raw_commits: Iterable[RawCommit]) -> ReleasePlan:
+def _parse_all(
+    raw_commits: Iterable[RawCommit],
+) -> tuple[tuple[ConventionalCommit, ...], tuple[SkippedCommit, ...]]:
     commits: list[ConventionalCommit] = []
     skipped: list[SkippedCommit] = []
     for raw in raw_commits:
@@ -60,6 +62,17 @@ def plan_release(current: SemVer, raw_commits: Iterable[RawCommit]) -> ReleasePl
             skipped.append(SkippedCommit(raw.short_hash, raw.subject))
         else:
             commits.append(parsed)
+    return tuple(commits), tuple(skipped)
+
+
+def plan_release(current: SemVer, raw_commits: Iterable[RawCommit]) -> ReleasePlan:
+    commits, skipped = _parse_all(raw_commits)
     bump = max((c.bump for c in commits), default=Bump.NONE)
     next_version = None if bump is Bump.NONE else current.bump(bump)
-    return ReleasePlan(current, next_version, tuple(commits), tuple(skipped))
+    return ReleasePlan(current, next_version, commits, skipped)
+
+
+def with_changes(plan: ReleasePlan, raw_commits: Iterable[RawCommit]) -> ReleasePlan:
+    """The same release, listing `raw_commits` instead (ADR 0008: the changelog's range)."""
+    commits, skipped = _parse_all(raw_commits)
+    return ReleasePlan(plan.current, plan.next, commits, skipped)

@@ -101,16 +101,30 @@ class ChangelogOnHotfix(_Fixture):
 class ChangelogOnPrerelease(_Fixture):
     scenario = "prerelease"
 
-    def test_core_lists_only_commits_since_the_last_candidate(self):
+    def test_core_lists_every_commit_since_the_last_final_release(self):  # ADR 0008
         head = git(self.repo, "rev-parse", "--short", "HEAD")
+        # The fixture tags each stabilisation round as the next candidate.
+        rounds = {i: git(self.repo, "rev-parse", "--short", f"core/v2.0.0-rc.{i}^{{commit}}")
+                  for i in range(2, 11)}
         result = self.changelog("core")
         self.assertEqual(result.code, 0, result.stderr)
         self.assertEqual(result.stdout, (
             "## core 2.0.0\n"
             "\n"
+            "### Breaking changes\n"
+            "- drop legacy config loader (60d871e)\n"
+            "\n"
             "### Fixes\n"
             f"- final polish before 2.0.0 ({head})\n"
+            + "".join(f"- stabilisation round {i} ({rounds[i]})\n" for i in range(10, 1, -1))
+            + "- normalize path separators (60cf586)\n"
+            "- retry on HTTP 503 (64d8d3b)\n"
         ))
+
+    def test_core_warns_about_skipped_commits_in_the_listed_range(self):  # ADR 0008
+        result = self.changelog("core")
+        self.assertIn("ac1e42b", result.stderr)
+        self.assertNotIn("Update stuff", result.stdout)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # 0008. The changelog of a release lists every change since the last final release
 
-Status: proposed
+Status: accepted
 Date: 2026-12-07
 
 ## Context
@@ -36,3 +36,4 @@ Example: `2.0.0-rc.10` + fix → `2.0.0`. The changelog lists the fix and everyt
 
 ## History
 - 2026-12-07: proposed.
+- 2026-12-07: accepted.

@@ -121,6 +121,21 @@ class Tags(_GitCase):
         changelog = run_cli(repo.path, "changelog", "core")
         self.assertNotIn("cve", changelog.stdout)
 
+    def test_candidate_without_new_commits_is_not_finalised(self):  # ADR 0008
+        # The changelog counts from 1.0.0, but whether to release counts from the candidate.
+        repo = self.fresh()
+        repo.commit("chore: init", "components/core/a.txt", "components/web/w.txt")
+        repo.tag("core/v1.0.0")
+        repo.commit("feat!: big", "components/core/a.txt")
+        repo.tag("core/v2.0.0-rc.1")
+        repo.commit("fix: web only", "components/web/w.txt")
+        self.assertNext(repo, "core", "none")
+        repo.commit("fix: core", "components/core/a.txt")
+        self.assertNext(repo, "core", "2.0.0")
+        changelog = run_cli(repo.path, "changelog", "core").stdout
+        self.assertIn("- big (", changelog)
+        self.assertIn("- core (", changelog)
+
 
 class Paths(_GitCase):
     def test_component_prefix_does_not_leak(self):  # pitfall 4

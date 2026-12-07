@@ -35,7 +35,7 @@ def _next_version(git: SubprocessGit, args: argparse.Namespace) -> int:
 
 
 def _changelog(git: SubprocessGit, args: argparse.Namespace) -> int:
-    plan = app.plan(git, args.component)
+    plan = app.changelog_plan(git, args.component)
     _warn_skipped(plan)
     if plan.next is None:
         # Empty stdout lets a script test for "nothing to release" (ADR 0004).

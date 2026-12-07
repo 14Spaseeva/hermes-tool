@@ -2,7 +2,7 @@ import unittest
 
 from hermes.core.commits import RawCommit
 from hermes.core.semver import SemVer
-from hermes.core.versioning import TagRef, current_release, plan_release, releases
+from hermes.core.versioning import TagRef, current_release, plan_release, releases, with_changes
 
 
 class CurrentRelease(unittest.TestCase):
@@ -56,6 +56,16 @@ class PlanRelease(unittest.TestCase):
         self.assertEqual(plan.next, SemVer(1, 0, 1))
         self.assertEqual([(s.short_hash, s.subject) for s in plan.skipped], [("c1", "Update stuff")])
         self.assertEqual([c.short_hash for c in plan.commits], ["c2"])
+
+
+class WithChanges(unittest.TestCase):
+    def test_keeps_the_version_and_lists_the_wider_range(self):  # ADR 0008
+        narrow = plan_release(SemVer.parse("2.0.0-rc.1"), [RawCommit("n1", "fix: late")])
+        wide = with_changes(narrow, [RawCommit("n1", "fix: late"), RawCommit("w1", "feat!: big"),
+                                     RawCommit("w2", "Update stuff")])
+        self.assertEqual((wide.current, wide.next), (narrow.current, SemVer(2, 0, 0)))
+        self.assertEqual([c.short_hash for c in wide.commits], ["n1", "w1"])
+        self.assertEqual([s.short_hash for s in wide.skipped], ["w2"])
 
 
 if __name__ == "__main__":

@@ -89,10 +89,11 @@ Dependencies point down only. The package names are a proposal, to be settled in
 5. Commit messages that aren't Conventional Commits are skipped, with a warning on **stderr**;
    stdout must stay usable in scripts.
 6. Compare versions with real semver precedence (`rc.10` is greater than `rc.2`).
-7. Behaviour the brief leaves open is decided in ADRs 0001–0007 (`docs/adr/`): test runner,
+7. Behaviour the brief leaves open is decided in ADRs 0001–0008 (`docs/adr/`): test runner,
    current version, dirty tree, changelog layout, `release` with nothing to release, bumping
-   after a prerelease, `release` check order. Follow them; don't re-decide. A question with no ADR: stop and propose
-   one; don't decide it silently in code.
+   after a prerelease, `release` check order, changelog range after a prerelease. Follow them;
+   don't re-decide. A question with no ADR: stop and propose one; don't decide it silently in
+   code.
 8. Exit codes: `0` success (including `none`, "already released", "nothing to release"); `1`
    refused or git failed (dirty tree, shallow clone, tag exists elsewhere); `2` usage error
    (unknown component, not a git repo, bad arguments).
@@ -122,8 +123,10 @@ or `tests/acceptance/`; add one when you add a pitfall.
 5. **Commit range and history simplification.** Use `HEAD ^<tag-commit>...` with the commit of
    *every* reachable release tag, not `<highest-tag>..HEAD`: a hotfix released on a maintenance
    branch and merged back is older than the highest tag and would be released again. Pass the
-   revisions on stdin (`git log --stdin`) because of the Windows command-line limit. Add `--full-history --no-merges`: default simplification can hide side-branch
-   commits whose change was overwritten in a merge, and merge messages ("Merge pull request…")
+   revisions on stdin (`git log --stdin`) because of the Windows command-line limit. The
+   changelog excludes only the *final* releases, so prerelease tags don't cut it (ADR 0008).
+   Add `--full-history --no-merges`: default simplification can hide side-branch commits whose
+   change was overwritten in a merge, and merge messages ("Merge pull request…")
    are not Conventional Commits and would only add warnings.
 6. **Machine-readable output only.** Use explicit formats such as `--format=%h%x1f%B%x1e`,
    `status --porcelain=v1 -z` and plumbing commands. Never parse output meant for humans, which

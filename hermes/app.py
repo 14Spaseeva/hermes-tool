@@ -9,7 +9,7 @@ from typing import Protocol
 from hermes.core.changelog import render
 from hermes.core.commits import RawCommit
 from hermes.core.semver import SemVer
-from hermes.core.versioning import ReleasePlan, TagRef, current_release, plan_release, releases
+from hermes.core.versioning import ReleasePlan, TagRef, current_release, plan_release, releases, with_changes
 
 
 class GitPort(Protocol):
@@ -75,6 +75,16 @@ class ReleaseResult:
 
 
 def plan(git: GitPort, component: str) -> ReleasePlan:
+    """Whether to release, and the version (ADRs 0002 and 0006)."""
+    return _plan(git, component, for_changelog=False)
+
+
+def changelog_plan(git: GitPort, component: str) -> ReleasePlan:
+    """The same release, listing every change since the last final release (ADR 0008)."""
+    return _plan(git, component, for_changelog=True)
+
+
+def _plan(git: GitPort, component: str, *, for_changelog: bool) -> ReleasePlan:
     known = sorted(git.components())
     if component not in known:
         raise UnknownComponent(component, known)
@@ -82,14 +92,19 @@ def plan(git: GitPort, component: str) -> ReleasePlan:
     found = current_release(component, tags)
     current = found[0] if found else SemVer(0, 0, 0)
     # Every reachable release, not only the highest: a hotfix released on a maintenance
-    # branch and merged back is older than the highest tag but has shipped already.
-    released = [commit for _, commit in releases(component, tags)]
-    return plan_release(current, git.unreleased_commits(component, released))
+    # branch and merged back is older than the highest tag but has shipped already (ADR 0002).
+    all_releases = releases(component, tags)
+    released = [commit for _, commit in all_releases]
+    release_plan = plan_release(current, git.unreleased_commits(component, released))
+    finals = [commit for version, commit in all_releases if not version.prerelease]
+    if not for_changelog or release_plan.next is None or finals == released:
+        return release_plan
+    return with_changes(release_plan, git.unreleased_commits(component, finals))
 
 
 def release(git: GitPort, component: str, *, apply: bool) -> ReleaseResult:
     """Spec rule 11. Dry run unless `apply`; safe to run again."""
-    release_plan = plan(git, component)
+    release_plan = changelog_plan(git, component)
     head_commit = git.head()
     head = git.short(head_commit)
 

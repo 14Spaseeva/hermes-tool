@@ -232,6 +232,12 @@ class OnPrerelease(_Release):
         self.assertEqual(result.stdout, f"created tag core/v2.0.0 at {self.head()}\n")
         self.assertEqual(run_cli(self.repo, "next-version", "core").stdout, "none\n")
 
+    def test_tag_message_has_the_changes_since_the_last_final_release(self):  # ADR 0008
+        self.assertEqual(self.release("core", "--apply").code, 0)
+        message = git(self.repo, "tag", "-l", "--format=%(contents)", "core/v2.0.0")
+        self.assertIn("- drop legacy config loader (60d871e)", message)
+        self.assertIn("- final polish before 2.0.0", message)
+
 
 if __name__ == "__main__":
     unittest.main()
