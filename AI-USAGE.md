@@ -164,6 +164,7 @@ I set up the gates, but in practice I relied on the reviewer agent and the tests
 | `40aa256` | S9: `hermes ui` (dashboard, preview, one-click release, live steps, retry, history); S9b: staging script for Render |
 | `8a327ce`, `37aa747` | Windows: command steps run Git's bash; CI failures as annotations; staging on a real repository over SSH |
 | `ac98522` | S10: built-ins `changelog-file`, `push-tag`, `github-release`; package steps |
+| `f58531b` | Release all (`hermes run --all`, the UI's Release all) |
 
 ## Transcripts
 
