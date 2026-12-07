@@ -335,7 +335,8 @@ shows one row of progress per component.
 
 ## Decisions that need an ADR
 
-The proposal depends on these. Each one is for the human to record with `/adr`:
+The proposal depends on these. [ADR 0009](../adr/0009-release-ui-and-pipeline.md) records
+items 2, 3, 4, 6, 7 and 8; items 1 and 5 are open questions in the ADR index.
 
 1. **Config format and the Python floor.** TOML needs `tomllib`, which is in the stdlib from
    Python 3.11. Python 3.10 reached end of life in October 2026, so the recommendation is to

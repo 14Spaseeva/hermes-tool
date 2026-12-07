@@ -10,6 +10,10 @@
 | [0006](0006-bump-after-prerelease.md) | A bump after a prerelease finalises it when it fits inside the prerelease's target | accepted |
 | [0007](0007-release-check-order.md) | `release` reports already released / nothing to release before checking the tree | accepted |
 | [0008](0008-changelog-after-prerelease.md) | The changelog of a release lists every change since the last final release | accepted |
+| [0009](0009-release-ui-and-pipeline.md) | Releases run through a pipeline of fixed stages that any repository can extend, started from a local UI or the CLI | proposed |
 
 Open questions (decide when the code reaches them, not before):
-- none right now
+- Pipeline config format and the Python floor: TOML needs `tomllib` (Python 3.11+); 3.10 is
+  end of life since October 2026 (ADR 0009)
+- After a `prepare` step commits and moves HEAD, how the plan is checked again so the release
+  commit doesn't change the version (ADR 0009)
