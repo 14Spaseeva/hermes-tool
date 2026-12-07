@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+from urllib.parse import urlsplit
+
 from hermes import app
 from hermes.pipeline.model import RunContext, RunReport, StepRecord
 
@@ -36,6 +39,22 @@ def repo_status(git: app.GitPort) -> tuple[dict, list[str]]:
             if line not in warnings:
                 warnings.append(line)
     return status_json(result), warnings
+
+
+def web_url(remote: str | None) -> str | None:
+    """The web page of a remote (git@host:owner/repo.git -> https://host/owner/repo), or None
+    for a local path. Credentials in the URL are dropped: the page shows the link to anyone."""
+    if not remote:
+        return None
+    scp = re.fullmatch(r"[\w.-]+@([\w.-]+):(?!/)(.+?)(?:\.git)?/?", remote)
+    if scp:
+        return f"https://{scp[1]}/{scp[2]}"
+    parts = urlsplit(remote)
+    if parts.scheme not in ("http", "https", "ssh") or not parts.hostname:
+        return None
+    path = re.sub(r"(?:\.git)?/?$", "", parts.path)
+    scheme = "https" if parts.scheme == "ssh" else parts.scheme
+    return f"{scheme}://{parts.hostname}{path}" if path.strip("/") else None
 
 
 def step_json(record: StepRecord) -> dict:

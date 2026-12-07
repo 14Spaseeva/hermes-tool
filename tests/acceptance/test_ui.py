@@ -152,7 +152,14 @@ class Dashboard(_Ui):
         expected = json.loads(run_cli(self.repo, "status", "--json").stdout)
         self.assertEqual({k: body[k] for k in expected}, expected)
         self.assertEqual(body["repository"], self.repo.name)
+        self.assertIsNone(body["repository_url"])  # the fixture has no remote
         self.assertFalse(body["read_only"])
+
+    def test_the_repository_links_to_its_web_page(self):
+        git(self.repo, "remote", "add", "origin", "git@github.com:14Spaseeva/fixture-pipeline.git")
+        self.start()
+        _, body = self.call("GET", "/api/status")
+        self.assertEqual(body["repository_url"], "https://github.com/14Spaseeva/fixture-pipeline")
 
 
 class Preview(_Ui):
@@ -173,6 +180,14 @@ class Preview(_Ui):
         self.assertEqual(body["steps"][-1],
                          {"stage": "notify", "name": "announce", "status": "passed",
                           "summary": "would run: echo released core/v2.0.0"})
+
+    def test_a_failed_preview_still_shows_the_changelog(self):
+        # The plan worked it out before a later step failed: the reader needs both.
+        self.use('[[step]]\nname = "gate"\nstage = "verify"\npreview = "exit 1"\nrun = "true"\n')
+        self.start()
+        _, body = self.call("POST", "/api/preview", {"component": "core"})
+        self.assertEqual((body["outcome"], body["failed_step"]), ("failed", "gate"))
+        self.assertTrue(body["changelog"].startswith("## core 2.0.0\n"), body["changelog"])
 
     def test_nothing_to_release(self):
         git(self.repo, "tag", "-a", "-m", "web", "web/v9.9.9")

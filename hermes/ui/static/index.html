@@ -18,6 +18,9 @@
   header h1 { font-size: 1rem; margin: 0; }
   header .facts { color: var(--muted); }
   header .facts b { color: var(--fg); font-weight: 600; }
+  header .facts a { color: var(--accent); text-decoration: none; }
+  header .facts a b { color: inherit; }
+  header .facts a:hover { text-decoration: underline; }
   nav { margin-left: auto; display: flex; gap: .25rem; }
   main { padding: 1.25rem; max-width: 1100px; }
   button { font: inherit; padding: .3rem .75rem; border: 1px solid var(--line); border-radius: 6px;
@@ -152,7 +155,12 @@ async function loadStatus() {
     return;
   }
   $("banners").replaceChildren();
-  $("facts").replaceChildren("repo ", el("b", {}, status.repository), " · HEAD ",
+  // With a web page, its owner/name says more than the checkout's folder (`repo` on staging).
+  const name = el("b", {}, status.repository_url
+    ? new URL(status.repository_url).pathname.replace(/^\/+/, "") : status.repository);
+  const repo = status.repository_url
+    ? el("a", { href: status.repository_url, target: "_blank", rel: "noopener noreferrer" }, name) : name;
+  $("facts").replaceChildren("repo ", repo, " · HEAD ",
     el("b", { class: "mono" }, status.head), " · tree ",
     el("b", {}, status.dirty.length ? "dirty" : "clean"));
   const why = blocker();
@@ -206,7 +214,7 @@ async function preview(component, thenRelease = false) {
     return null;
   }
   $("preview-title").textContent = result.tag ? `Release ${result.tag}` : `Preview: ${component}`;
-  $("preview-changelog").textContent = result.changelog ?? "(no changelog: nothing to release)";
+  $("preview-changelog").textContent = result.changelog ?? `(no changelog: ${result.message})`;
   $("preview-steps").replaceChildren(...result.steps.map((s) => stepRow(s, result.point_of_no_return)));
   $("preview-result").textContent = result.message;
   const ok = result.outcome === "would_create";

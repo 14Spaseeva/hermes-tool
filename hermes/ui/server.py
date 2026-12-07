@@ -98,7 +98,9 @@ class Ui:
 
     def status(self) -> dict:
         body, warnings = views.repo_status(self.git)
-        return {**body, "repository": self.git.top.name, "read_only": self.read_only, "warnings": warnings}
+        return {**body, "repository": self.git.top.name,
+                "repository_url": views.web_url(self.git.remote_url("origin")),
+                "read_only": self.read_only, "warnings": warnings}
 
     def _steps(self, component: object):
         if not isinstance(component, str) or not component:
@@ -126,7 +128,7 @@ class Ui:
             if run.report is None:
                 continue
             shown["message"] = views.run_message(shown["outcome"], shown["tag"], run.head, run.report)
-            shown["changelog"] = run.ctx.changelog if shown["outcome"] in ("would_create", "created") else None
+            shown["changelog"] = run.ctx.changelog
             warnings += [w for w in views.run_warnings(run.report) if w not in warnings]
         result["warnings"] = warnings
         return result
@@ -142,7 +144,8 @@ class Ui:
         result = views.run_json(component, report, ctx, apply=apply, head=head)
         result["message"] = views.run_message(result["outcome"], result["tag"], head, report)
         result["warnings"] = views.run_warnings(report)
-        result["changelog"] = ctx.changelog if result["outcome"] in ("would_create", "created") else None
+        # Whatever the plan worked out, also when a later step failed: None only when it stopped.
+        result["changelog"] = ctx.changelog
         return result
 
     def start(self, component: object, rerun: object = None, *, all_components: bool = False) -> LiveRun:
