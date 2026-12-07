@@ -154,17 +154,17 @@ I set up the gates, but in practice I relied on the reviewer agent and the tests
 | `4a90808` | ADR 0008 proposed (changelog after a prerelease); `/adr` skill: bug fixes as proposals inside the ADR, History sections |
 | `6ce31bc` | ADR 0008 accepted and implemented |
 | — | This file updated; `hermes` released as `v0.1.1` |
-| `638d3f3` | After the time box: S6 (part 1) `hermes status [--json]`, proposal 0001 and ADR 0009 (release UI and pipeline) |
-| `e6e8f7c` | S6 (part 2): `--json` on `next-version`, `changelog`, `release`; S6 done |
-| `5f89e32` | S6b: dev container images on GitHub Packages; staging recorded in ADR 0009 |
-| `b157284` | ADR 0009 accepted; S7a: pipeline engine (stages, ordering, undo, run records) |
-| `2acc97c` | S7a review fixes; S7b: default steps and `hermes run` |
-| `2aa6356` | S7b review fixes |
-| `5c15167` | ADR 0010 (TOML config, Python 3.11+); S8: command steps from `.hermes/pipeline.toml`; ADR 0009 proposal 1 accepted |
-| `40aa256` | S9: `hermes ui` (dashboard, preview, one-click release, live steps, retry, history); S9b: staging script for Render |
-| `8a327ce`, `37aa747` | Windows: command steps run Git's bash; CI failures as annotations; staging on a real repository over SSH |
-| `ac98522` | S10: built-ins `changelog-file`, `push-tag`, `github-release`; package steps |
-| `f58531b` | Release all (`hermes run --all`, the UI's Release all) |
+| `d4e5118` | After the time box: S6 (part 1) `hermes status [--json]`, proposal 0001 and ADR 0009 (release UI and pipeline) |
+| `66c2db6` | S6 (part 2): `--json` on `next-version`, `changelog`, `release`; S6 done |
+| `92d432c` | S6b: dev container images on GitHub Packages; staging recorded in ADR 0009 |
+| `9b9647a` | ADR 0009 accepted; S7a: pipeline engine (stages, ordering, undo, run records) |
+| `396e622` | S7a review fixes; S7b: default steps and `hermes run` |
+| `ae2837e` | S7b review fixes |
+| `9d68d6e` | ADR 0010 (TOML config, Python 3.11+); S8: command steps from `.hermes/pipeline.toml`; ADR 0009 proposal 1 accepted |
+| `81f16b0` | S9: `hermes ui` (dashboard, preview, one-click release, live steps, retry, history); S9b: staging script for Render |
+| `b2cd4dd`, `8964e92` | Windows: command steps run Git's bash; CI failures as annotations; staging on a real repository over SSH |
+| `e6fcd7c` | S10: built-ins `changelog-file`, `push-tag`, `github-release`; package steps |
+| `10e33ef` | Release all (`hermes run --all`, the UI's Release all) |
 
 ## Transcripts
 
