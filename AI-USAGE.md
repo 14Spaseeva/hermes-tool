@@ -162,6 +162,8 @@ I set up the gates, but in practice I relied on the reviewer agent and the tests
 | `2aa6356` | S7b review fixes |
 | `5c15167` | ADR 0010 (TOML config, Python 3.11+); S8: command steps from `.hermes/pipeline.toml`; ADR 0009 proposal 1 accepted |
 | `40aa256` | S9: `hermes ui` (dashboard, preview, one-click release, live steps, retry, history); S9b: staging script for Render |
+| `8a327ce`, `37aa747` | Windows: command steps run Git's bash; CI failures as annotations; staging on a real repository over SSH |
+| `ac98522` | S10: built-ins `changelog-file`, `push-tag`, `github-release`; package steps |
 
 ## Transcripts
 
