@@ -23,7 +23,7 @@ LABEL org.opencontainers.image.source="https://github.com/14Spaseeva/hermes-tool
       org.opencontainers.image.description="hermes: next version, changelog and release tags for the components of a git monorepo" \
       org.opencontainers.image.version="$HERMES_VERSION"
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git \
+ && apt-get install -y --no-install-recommends git openssh-client \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /dist/*.whl /tmp/
 # The mounted repository belongs to the host user, not root; without safe.directory git refuses

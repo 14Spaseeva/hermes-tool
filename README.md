@@ -366,6 +366,16 @@ lists past runs from `.git/hermes/runs/`. One run at a time per server.
 | Docker, staging | `docker run --rm -p 8080:8080 -e HERMES_UI_TOKEN=<20+ characters> ghcr.io/14spaseeva/hermes-tool:dev staging`: a fresh fixture whose `origin` is a bare repository in the container, with a `publish` step that pushes the tag there and a `notify` step, so the whole pipeline runs and nothing leaves the container ([scripts/staging.sh](scripts/staging.sh)) |
 | Render | a Web Service from the image `ghcr.io/14spaseeva/hermes-tool:dev` (add a registry credential while the package is private: a token with `read:packages`), Docker command `staging`, environment variable `HERMES_UI_TOKEN`, health check path `/healthz`. Render sets `PORT`. Open `https://<service>.onrender.com/?token=<token>`. `HERMES_READ_ONLY=1` allows previews only |
 
+**Staging on a real repository.** Set `HERMES_REPO` (for example
+`git@github.com:14Spaseeva/fixture-pipeline.git`) and `staging` clones it instead of building
+the fixture: full history, its own `.hermes/pipeline.toml`. Over SSH it needs `HERMES_SSH_KEY`,
+the private half of a **deploy key for that one repository** (`\n` in the value is read as a
+line break). For github.com the host keys come from GitHub's API; for another host set
+`HERMES_SSH_KNOWN_HOSTS`. `HERMES_REPO_BRANCH`, `HERMES_GIT_NAME` and `HERMES_GIT_EMAIL` are
+optional. Steps can push (`GIT_SSH_COMMAND` is set) but don't see the key. With a write key,
+anyone holding the token can push tags to that repository: keep the token secret, or set
+`HERMES_READ_ONLY=1`.
+
 `/healthz` is the only path that needs no token. The page sends the token in a header; a
 POST whose `Origin` isn't the server itself is refused, so another site can't start a release.
 

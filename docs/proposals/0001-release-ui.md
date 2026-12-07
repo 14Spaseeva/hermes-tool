@@ -432,6 +432,11 @@ item 1; item 5 is an open question in the ADR index.
   started with `staging` (`scripts/staging.sh`). The same image runs the CLI and `hermes ui`
   locally. The UI gets `--read-only` (previews only) for a server others can reach.
 
+- 2026-12-07: **Staging can also run on a real repository**: `HERMES_REPO` with a deploy key in
+  `HERMES_SSH_KEY` (the user's test repository is `14Spaseeva/fixture-pipeline`). This relaxes
+  "nothing leaves the container" from ADR 0009 for that mode only; it needs recording in an ADR
+  (`/adr`), together with who may open the staging instance.
+
 ## Delivery plan
 
 Vertical slices, each shippable alone, in the same style as `docs/plan.md`. Each one is test

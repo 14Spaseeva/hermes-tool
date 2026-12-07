@@ -40,7 +40,14 @@ jobs:
           git --version
       - name: Run tests
         # unittest exits non-zero when no tests ran, so zero tests can't pass as success.
-        run: python -m unittest discover -s tests -t . -v
+        # Failures also become annotations: they can be read without access to this log.
+        run: |
+          set -o pipefail
+          python -m unittest discover -s tests -t . -v 2>&1 | tee "$RUNNER_TEMP/tests.txt" || {
+            status=$?
+            python scripts/annotate-test-failures.py "$RUNNER_TEMP/tests.txt"
+            exit "$status"
+          }
 
   package:
     # Every green build produces a numbered wheel; a vX.Y.Z tag also publishes a GitHub
