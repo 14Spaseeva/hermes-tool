@@ -49,10 +49,35 @@ jobs:
             exit "$status"
           }
 
+  ui:
+    # The page is a Vite build (ADR 0011) committed to hermes/ui/static/, so installing hermes
+    # needs no Node. Build it again and fail if the committed files don't match the source.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: hermes/ui/web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: hermes/ui/web/package-lock.json
+      - run: npm ci
+      - name: Build (type check included)
+        run: npm run build
+      - name: Committed build matches the source
+        run: |
+          git add -N ../static
+          git diff --exit-code --stat -- ../static || {
+            echo "::error::hermes/ui/static/ is out of date: run 'npm run build' in hermes/ui/web and commit the result"
+            exit 1
+          }
+
   package:
     # Every green build produces a numbered wheel; a vX.Y.Z tag also publishes a GitHub
     # Release. GitHub Packages has no Python registry, so Releases are where builds go.
-    needs: test
+    needs: [test, ui]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -86,7 +111,7 @@ jobs:
     # Every green push to main or rr/** publishes a dev image to GitHub Packages (ghcr.io),
     # tagged <next minor>-dev.<build number> (scripts/dev-version.sh) and `dev`. Pull requests
     # don't publish: their token can't write packages. Release tags are left to `package`.
-    needs: test
+    needs: [test, ui]
     if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
@@ -110,6 +135,9 @@ jobs:
           for i in $(seq 1 30); do curl -sf localhost:8080/healthz && break; sleep 1; done
           curl -sf -X POST -H 'X-Hermes-Token: ci-staging-token-0123456789' -H 'Content-Type: application/json' \
             -d '{"component":"core"}' localhost:8080/api/preview | grep -q '"outcome": "would_create"'
+          # The page's built JS ships in the image (ADR 0011).
+          js=$(curl -sf "localhost:8080/?token=ci-staging-token-0123456789" | grep -o 'assets/[A-Za-z0-9._-]*\.js')
+          curl -sf "localhost:8080/$js" -o /dev/null
           docker rm -f staging
       - name: Log in to GitHub Packages
         env:

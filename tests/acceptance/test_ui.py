@@ -5,6 +5,7 @@ the page does. The page itself is checked by hand in a browser.
 """
 
 import json
+import re
 import tempfile
 import unittest
 import urllib.error
@@ -119,6 +120,49 @@ class Server(_Ui):
     def test_the_health_check_needs_no_token(self):
         self.start()
         self.assertEqual(self.call("GET", "/healthz", token=False), (200, "ok\n"))
+
+    def test_the_page_loads_its_built_assets_without_the_token(self):
+        # The page is a Vite build (ADR 0011). <script> and <link> tags can't send the token
+        # header, and the files hold code only, no repository data.
+        self.start()
+        _, page = self.call("GET", "/?token=" + self.token, token=False)
+        assets = re.findall(r'(?:src|href)="\.?(/assets/[^"]+)"', page)
+        self.assertTrue(any(a.endswith(".js") for a in assets), page)
+        self.assertTrue(any(a.endswith(".css") for a in assets), page)
+        for path in assets:
+            with self.subTest(path=path):
+                with urllib.request.urlopen(self.base + path, timeout=60) as response:
+                    self.assertEqual(response.status, 200)
+                    expected = "text/javascript" if path.endswith(".js") else "text/css"
+                    self.assertEqual(response.headers.get_content_type(), expected)
+                    body = response.read().decode()
+                # Files the CSS loads (fonts, images) must be served too.
+                for ref in re.findall(r'url\(["\']?([^)"\']+)', body) if path.endswith(".css") else []:
+                    if ref.startswith(("data:", "#")):
+                        continue
+                    with self.subTest(url=ref):
+                        self.assertEqual(self.call("GET", "/assets/" + ref.removeprefix("./"),
+                                                   token=False)[0], 200)
+
+    def test_the_build_holds_only_files_the_server_serves(self):
+        # The server serves JS and CSS only (ADR 0011). A build that also emits a font, image
+        # or source map would leave the page with 404s.
+        assets = Path(__file__).resolve().parents[2] / "hermes" / "ui" / "static" / "assets"
+        names = [p.name for p in assets.iterdir()]
+        self.assertTrue(names)
+        self.assertEqual([n for n in names if not n.endswith((".js", ".css"))], [])
+
+    def test_only_built_assets_are_served_without_the_token(self):
+        self.start()
+        self.assertEqual(self.call("GET", "/assets/missing.js", token=False)[0], 404)
+        for path in ("/assets/../server.py", "/assets/..%2Fserver.py", "/assets/x/y.js",
+                     "/static/index.html", "/server.py"):
+            with self.subTest(path=path):
+                self.assertEqual(self.call("GET", path, token=False)[0], 401)
+        # Only GET: a POST to an asset still needs the token.
+        _, page = self.call("GET", "/?token=" + self.token, token=False)
+        script = re.search(r'src="\.?(/assets/[^"]+\.js)"', page)[1]
+        self.assertEqual(self.call("POST", script, {}, token=False)[0], 401)
 
     def test_a_post_from_another_website_is_refused(self):
         self.start()

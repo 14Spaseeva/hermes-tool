@@ -7,3 +7,4 @@
 !scripts/staging.sh
 !scripts/docker-entrypoint.sh
 hermes/**/__pycache__
+hermes/ui/web

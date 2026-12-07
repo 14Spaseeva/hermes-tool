@@ -21,8 +21,8 @@ hermes = "hermes.cli:main"
 include = ["hermes", "hermes.*"]
 
 [tool.setuptools.package-data]
-# The UI's page (S9): plain HTML, CSS and JavaScript, no build step.
-"hermes.ui" = ["static/*.html"]
+# The UI's page: the Vite build of hermes/ui/web/ (ADR 0011), so installing needs no Node.
+"hermes.ui" = ["static/*.html", "static/assets/*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "hermes.__version__" }

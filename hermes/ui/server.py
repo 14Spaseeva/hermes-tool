@@ -1,7 +1,8 @@
 """`hermes ui`: a local HTTP server with one page and a small JSON API (S9, proposal 0001).
 
 Layer: uses `pipeline` only. Every request needs the token (header `X-Hermes-Token`, or
-`?token=` where a browser can't set a header: the page itself and the event stream), and a POST
+`?token=` where a browser can't set a header: the page itself and the event stream), except
+`/healthz` and the page's built JS and CSS under `/assets/` (ADR 0011), and a POST
 from another website's page is refused by its `Origin`. One run at a time: two runs would race
 on the tree and the tags.
 """
@@ -10,6 +11,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import re
 import secrets
 import threading
 from datetime import datetime, timezone
@@ -239,6 +241,19 @@ def _page() -> bytes:
     return resources.files("hermes.ui").joinpath("static/index.html").read_bytes()
 
 
+# The page's built JS and CSS (ADR 0011): one flat folder, file names from Vite.
+_ASSET = re.compile(r"/assets/([A-Za-z0-9_-][A-Za-z0-9._-]*)")
+_ASSET_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
+
+
+def _asset(name: str) -> tuple[bytes, str] | None:
+    content_type = _ASSET_TYPES.get(name[name.rfind("."):]) if "." in name else None
+    file = resources.files("hermes.ui").joinpath("static", "assets", name)
+    if content_type is None or not file.is_file():
+        return None
+    return file.read_bytes(), content_type
+
+
 class _Handler(BaseHTTPRequestHandler):
     ui: Ui  # set on the subclass `serve` makes
     server_version = "hermes"
@@ -257,6 +272,14 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             if method == "GET" and url.path == "/healthz":
                 return self._send(HTTPStatus.OK, b"ok\n", "text/plain; charset=utf-8")
+            asset = _ASSET.fullmatch(url.path) if method == "GET" else None
+            if asset:
+                # <script> and <link> can't send the token header, and these files hold the
+                # page's code only, no repository data; everything they call needs the token.
+                found = _asset(asset[1])
+                if found is None:
+                    raise ApiError(HTTPStatus.NOT_FOUND, f"no file {url.path}")
+                return self._send(HTTPStatus.OK, *found)
             self._check_token(parse_qs(url.query))
             if method == "POST":
                 self._check_origin()

@@ -340,7 +340,8 @@ hermes/git.py        the only module that runs git
 [.github/workflows/ci.yml](.github/workflows/ci.yml) runs the tests on Linux, macOS and Windows
 (Python 3.14), and on Linux with Python 3.11, the oldest supported version (ADR 0010). All jobs pass. A green build also builds the wheel,
 smoke-tests the installed `hermes` command, and uploads the wheel as an artifact named after the
-build number (`hermes-build-<n>`).
+build number (`hermes-build-<n>`). The `ui` job rebuilds the UI page and fails if the committed
+`hermes/ui/static/` doesn't match its source.
 
 ### Releasing hermes itself
 
@@ -377,8 +378,27 @@ optional. Steps can push (`GIT_SSH_COMMAND` is set) but don't see the key. With 
 anyone holding the token can push tags to that repository: keep the token secret, or set
 `HERMES_READ_ONLY=1`.
 
-`/healthz` is the only path that needs no token. The page sends the token in a header; a
-POST whose `Origin` isn't the server itself is refused, so another site can't start a release.
+Only `/healthz` and the page's built JS and CSS (`/assets/`) need no token. The page sends
+the token in a header; a POST whose `Origin` isn't the server itself is refused, so another
+site can't start a release.
+
+### Changing the page
+
+The page is a React + TypeScript app with [shadcn/ui](https://ui.shadcn.com) in its default
+look, in [hermes/ui/web/](hermes/ui/web/) ([ADR 0011](docs/adr/0011-ui-react-shadcn.md)). Its
+build in `hermes/ui/static/` is committed and goes into the wheel, so installing or running
+hermes needs no Node. Changing the page needs Node 26 and npm:
+
+```bash
+cd hermes/ui/web
+npm ci
+npm run build     # type check, then build into hermes/ui/static/
+```
+
+Commit the rebuilt `hermes/ui/static/` with the source change; CI fails if they don't match.
+For live reload, run `hermes ui --port 8765` in a repository, then `npm run dev` here and open
+`http://localhost:5173/?token=<token>` (`/api` is proxied to port 8765). The build may hold JS
+and CSS only: the server serves nothing else under `/assets/`, and a test checks the build.
 
 ## Status and next steps
 
