@@ -160,6 +160,7 @@ I set up the gates, but in practice I relied on the reviewer agent and the tests
 | `b157284` | ADR 0009 accepted; S7a: pipeline engine (stages, ordering, undo, run records) |
 | `2acc97c` | S7a review fixes; S7b: default steps and `hermes run` |
 | `2aa6356` | S7b review fixes |
+| `5c15167` | ADR 0010 (TOML config, Python 3.11+); S8: command steps from `.hermes/pipeline.toml`; ADR 0009 proposal 1 accepted |
 
 ## Transcripts
 
