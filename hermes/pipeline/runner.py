@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from hermes.pipeline.model import (
     MAIN_STAGES,
@@ -41,14 +41,17 @@ def run_pipeline(
     apply: bool,
     records: Records | None = None,
     rerun: frozenset[str] | _AllSteps = frozenset(),
+    on_step: Callable[[StepRecord], None] | None = None,
 ) -> RunReport:
+    """`on_step` (apply only) is called with a step's record as it starts and as it ends, so a
+    UI can show the run live."""
     ordered = order_steps(steps)
     main = [s for s in ordered if s.stage in MAIN_STAGES]
     ctx.dry_run = not apply
     point = next((s.name for s in main if s.irreversible and _applies_or_true(s, ctx)), None)
     if not apply:
         return _preview(main, ctx, point)
-    return _Run(ordered, ctx, records, rerun, point).execute()
+    return _Run(ordered, ctx, records, rerun, point, on_step).execute()
 
 
 def _applies_or_true(step: BaseStep, ctx: RunContext) -> bool:
@@ -81,8 +84,9 @@ def _preview(main: list[BaseStep], ctx: RunContext, point: str | None) -> RunRep
 
 
 class _Run:
-    def __init__(self, ordered, ctx, records, rerun, point):
+    def __init__(self, ordered, ctx, records, rerun, point, on_step=None):
         self.ordered = ordered
+        self.on_step = on_step
         self.ctx = ctx
         self.records = records
         self.rerun = rerun
@@ -135,31 +139,49 @@ class _Run:
             return self._failed(step, record, error)
         if not applies:
             record.status = "not_applicable"
+            self._emit(record)
             return True
         earlier = self._passed_earlier(step)
         if earlier is not None:
             record.status, record.summary = "passed_earlier", f"passed earlier ({self.attempt.id})"
             self.ctx.outputs[step.name] = dict(earlier.outputs)
+            self._emit(record)
             return True
         before = self.ctx.head
+        self._start(record)
         try:
             result = step.run(self.ctx)
         except Stop as stop:
             record.status, record.summary, record.warnings = "stopped", str(stop), stop.warnings
             self.report.outcome, self.report.message = stop.outcome, str(stop)
             self.report.details = stop.details
+            self._emit(record)
             return False
         except Exception as error:  # a step may fail in any way; report it, don't crash
             return self._failed(step, record, error)
         record.status, record.summary, record.warnings = "passed", result.summary, result.warnings
         self.ctx.outputs[step.name] = dict(result.outputs)
         self._passed(step, before, result.outputs)
+        self._emit(record)
         return True
+
+    def _start(self, record: StepRecord) -> None:
+        record.status = "running"
+        self._emit(record)
+
+    def _emit(self, record: StepRecord) -> None:
+        if self.on_step is None:
+            return
+        try:
+            self.on_step(record)
+        except Exception:  # a display problem must never change the release
+            pass
 
     def _failed(self, step: BaseStep, record: StepRecord, error: Exception) -> bool:
         record.status, record.summary = "failed", str(error)
         self.report.outcome = "failed"
         self.report.failed_step, self.report.error = step.name, error
+        self._emit(record)
         return False
 
     def _passed_earlier(self, step: BaseStep) -> PassedStep | None:
@@ -215,6 +237,7 @@ class _Run:
                 break
             record.status = "undone"
             del self.attempt.passed[step.name]
+            self._emit(record)
 
     def _side_step(self, step: BaseStep) -> bool:
         """An `on-failure` or `finally` step: always runs, never skipped, never undone."""
@@ -222,12 +245,16 @@ class _Run:
         try:
             if not step.applies(self.ctx):
                 record.status = "not_applicable"
+                self._emit(record)
                 return True
+            self._start(record)
             result = step.run(self.ctx)
         except Exception as error:  # report it; the other side steps still run
             record.status, record.summary = "failed", str(error)
+            self._emit(record)
             return False
         record.status, record.summary, record.warnings = "passed", result.summary, result.warnings
+        self._emit(record)
         return True
 
     def _save(self) -> None:

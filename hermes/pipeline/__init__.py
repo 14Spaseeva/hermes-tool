@@ -1,6 +1,6 @@
 """The release pipeline (ADR 0009): fixed stages, steps any repository can add, preview and run.
 
-Layer: uses `app` and the `GitPort`; `cli` and (later) `ui` use it.
+Layer: uses `app` and the `GitPort`; `cli` and `ui` use it.
 """
 
 from hermes.pipeline.model import (

@@ -428,6 +428,10 @@ item 1; item 5 is an open question in the ADR index.
   push to `main` or `rr/**` gives `ghcr.io/14spaseeva/hermes-tool:0.2.0-dev.<build number>` (the
   next minor after the last release) and `:dev`.
 
+- 2026-12-07: **Staging runs on Render** (render.com) as a Web Service from the dev image,
+  started with `staging` (`scripts/staging.sh`). The same image runs the CLI and `hermes ui`
+  locally. The UI gets `--read-only` (previews only) for a server others can reach.
+
 ## Delivery plan
 
 Vertical slices, each shippable alone, in the same style as `docs/plan.md`. Each one is test
@@ -473,4 +477,5 @@ Each of these is just a new step or stage, not a redesign:
 
 ## Open questions
 
-- Where the staging instance runs, and who can open it.
+- Who can open the staging instance beyond holding its token (GitHub sign-in is proposed for a
+  shared instance). Where it runs is decided: Render.

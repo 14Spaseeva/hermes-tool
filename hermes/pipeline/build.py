@@ -12,9 +12,14 @@ from hermes.pipeline.model import BaseStep, ConfigError
 
 CONFIG = Path(".hermes") / "pipeline.toml"
 
+# Re-exported so the `ui` layer, which uses `pipeline` only, can tell it apart.
+UnknownComponent = app.UnknownComponent
+
 
 def pipeline_steps(git: app.GitPort, component: str) -> list[BaseStep]:
-    """Raises ConfigError, prefixed with the config's path, for a config that can't be used."""
+    """Raises UnknownComponent, and ConfigError (prefixed with the config's path) for a config
+    that can't be used."""
+    app.require_component(git, component)
     steps = default_steps(git, component)
     path = git.top / CONFIG
     if not path.is_file():

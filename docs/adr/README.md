@@ -14,7 +14,8 @@
 | [0010](0010-pipeline-config-toml-python-311.md) | The pipeline config is TOML, read with `tomllib`, so hermes needs Python 3.11+ | accepted |
 
 Open questions (decide when the code reaches them, not before):
-- Where the staging instance of `hermes ui` runs (a host for the dev image), and who can open
-  it (ADR 0009)
+- Who can open the staging instance of `hermes ui` beyond holding its token (ADR 0009). Where
+  it runs is decided: Render (2026-12-07, proposal 0001). GitHub sign-in for a shared instance
+  is proposed, not decided.
 - After a `prepare` step commits and moves HEAD, how the plan is checked again so the release
   commit doesn't change the version: answered by ADR 0009 proposal 1 (the `tag` step refuses)

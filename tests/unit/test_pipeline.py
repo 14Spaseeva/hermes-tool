@@ -514,3 +514,46 @@ class PassedStepsDontRunAgain(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Events(unittest.TestCase):
+    """`on_step` lets the UI stream a run live (S9): each step as it starts and as it ends."""
+
+    def test_each_step_is_reported_when_it_starts_and_when_it_ends(self):
+        events = []
+        run_pipeline(
+            steps([], ("a", P), ("b", V, {"fail": True}), ("t", T), ("alert", F)),
+            ctx(), apply=True,
+            on_step=lambda record: events.append((record.name, record.status)),
+        )
+        self.assertEqual(events, [
+            ("a", "running"), ("a", "passed"),
+            ("b", "running"), ("b", "failed"),
+            ("a", "undone"),
+            ("alert", "running"), ("alert", "passed"),
+        ])
+
+    def test_skipped_steps_are_reported_once(self):
+        class Kept(Fake):
+            undoable = False
+
+        def pipeline():
+            return [Fake(name="p", stage=PL, sets_tag="core/v1.0.0"), Kept(name="k", stage=PR),
+                    Fake(name="a", stage=V, only_for=("web",))]
+
+        records = MemoryRecords()
+        run_pipeline(pipeline() + [Fake(name="up", stage=PU, fail=True)], ctx(), apply=True, records=records)
+        events = []
+        run_pipeline(pipeline() + [Fake(name="up", stage=PU)], ctx(), apply=True, records=records,
+                     on_step=lambda record: events.append((record.name, record.status)))
+        self.assertEqual(events, [
+            ("p", "running"), ("p", "passed"), ("k", "passed_earlier"), ("a", "not_applicable"),
+            ("up", "running"), ("up", "passed"),
+        ])
+
+    def test_a_broken_listener_doesnt_break_the_release(self):
+        def boom(record):
+            raise RuntimeError("listener bug")
+
+        report = run_pipeline(steps([], ("a", P), ("t", T)), ctx(), apply=True, on_step=boom)
+        self.assertEqual(report.outcome, "passed")

@@ -97,6 +97,13 @@ jobs:
           bash make-fixture.sh "$RUNNER_TEMP/demo"
           test "$(docker run --rm hermes-tool:ci --version)" = "hermes ${{ steps.version.outputs.version }}"
           test "$(docker run --rm -v "$RUNNER_TEMP/demo:/repo" hermes-tool:ci next-version core)" = "2.0.0"
+      - name: Smoke-test the staging UI (what Render runs)
+        run: |
+          docker run -d --name staging -p 8080:8080 -e HERMES_UI_TOKEN=ci-staging-token-0123456789 hermes-tool:ci staging
+          for i in $(seq 1 30); do curl -sf localhost:8080/healthz && break; sleep 1; done
+          curl -sf -X POST -H 'X-Hermes-Token: ci-staging-token-0123456789' -H 'Content-Type: application/json' \
+            -d '{"component":"core"}' localhost:8080/api/preview | grep -q '"outcome": "would_create"'
+          docker rm -f staging
       - name: Log in to GitHub Packages
         env:
           TOKEN: ${{ github.token }}

@@ -7,11 +7,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import webbrowser
 from pathlib import Path
 
 from hermes import __version__, app
-from hermes.pipeline import ALL, ConfigError, FileRecords, RunContext, RunReport, StepFailed, run_pipeline
+from hermes.pipeline import ALL, ConfigError, FileRecords, RunContext, StepFailed, run_pipeline
+from hermes.pipeline import views
 from hermes.pipeline.build import pipeline_steps
 from hermes.core.changelog import render
 from hermes.core.versioning import ReleasePlan
@@ -40,26 +43,11 @@ def _print_json(value: dict) -> None:
     print(json.dumps(value, indent=2))
 
 
-def _version(version: object | None) -> str | None:
-    return str(version) if version is not None else None
-
-
-def _component_json(status: app.ComponentStatus) -> dict:
-    plan = status.plan
-    return {
-        "component": status.name,
-        "current": str(plan.current) if status.released else None,
-        "next": _version(plan.next),
-        "commits": len(plan.commits),
-        "skipped": [{"hash": s.short_hash, "subject": s.subject} for s in plan.skipped],
-    }
-
-
 def _next_version(git: SubprocessGit, args: argparse.Namespace) -> int:
     if args.json:
         status = app.component_status(git, args.component)
         _warn_skipped(status.plan)
-        _print_json(_component_json(status))
+        _print_json(views.component_json(status))
         return EXIT_OK
     plan = app.plan(git, args.component)
     _warn_skipped(plan)
@@ -75,7 +63,7 @@ def _changelog(git: SubprocessGit, args: argparse.Namespace) -> int:
         # Empty stdout lets a script test for "nothing to release" (ADR 0004).
         print(f"no release needed for {args.component}", file=sys.stderr)
     if args.json:
-        _print_json({"component": args.component, "next": _version(plan.next), "markdown": markdown})
+        _print_json({"component": args.component, "next": str(plan.next) if plan.next else None, "markdown": markdown})
     elif markdown is not None:
         print(markdown, end="")
     return EXIT_OK
@@ -108,14 +96,7 @@ def _status(git: SubprocessGit, args: argparse.Namespace) -> int:
     result = app.status(git)
     _warn_skipped(*(component.plan for component in result.components))
     if args.json:
-        _print_json(
-            {
-                "head": result.head,
-                "dirty": result.dirty,
-                "identity": result.identity,
-                "components": [_component_json(c) for c in result.components],
-            }
-        )
+        _print_json(views.status_json(result))
         return EXIT_OK
     rows = [("component", "current", "next")] + [
         (
@@ -153,62 +134,56 @@ def _run(git: SubprocessGit, args: argparse.Namespace) -> int:
         steps, ctx, apply=args.apply, records=records,
         rerun=ALL if "all" in rerun else frozenset(rerun),
     )
-    warned = set()
-    # Like `release`, a refused run gives only its error, not the plan's commit warnings.
-    step_warnings = [] if report.outcome == "failed" else [w for s in report.steps for w in s.warnings]
-    for warning in step_warnings + report.warnings:
-        if warning not in warned:
-            warned.add(warning)
-            print(f"warning: {warning}", file=sys.stderr)
-    outcome, tag = _run_outcome(report, ctx, apply=args.apply)
+    for warning in views.run_warnings(report):
+        print(f"warning: {warning}", file=sys.stderr)
     head = git.short(git.head())
+    result = views.run_json(args.component, report, ctx, apply=args.apply, head=head)
     if args.json:
-        _print_json(
-            {
-                "component": args.component,
-                "outcome": outcome,
-                "tag": tag,
-                "head": head,
-                "point_of_no_return": report.point_of_no_return,
-                "failed_step": report.failed_step,
-                "steps": [
-                    {"stage": s.stage.value, "name": s.name, "status": s.status, "summary": s.summary}
-                    for s in report.steps
-                ],
-            }
-        )
+        _print_json(result)
     else:
         width = max(len(s.name) for s in report.steps)
         for s in report.steps:
             print(f"{s.stage.value:<10} {s.name:<{width}}  {_STATUS_WORD[s.status]:<4}  {s.summary}".rstrip())
-    if outcome == "failed":
+    if result["outcome"] == "failed":
         # The step's own error, so the message and exit code are the ones `release` gives.
         error = report.error
         raise getattr(error, "cause", None) or error
     if not args.json:
-        print(_run_line(outcome, tag, head, report))
+        print(views.run_message(result["outcome"], result["tag"], head, report))
     return EXIT_OK
 
 
-def _run_outcome(report: RunReport, ctx: RunContext, *, apply: bool) -> tuple[str, str | None]:
-    if report.outcome == "failed":
-        return "failed", ctx.tag
-    if report.outcome != "passed":  # a Stop: already_released, nothing_to_release
-        return report.outcome, report.details.get("tag")
-    made = ctx.outputs.get("tag", {})
-    if not apply:
-        return "would_create", made.get("tag") or ctx.tag
-    return ("created" if made.get("created") == "yes" else "already_released"), made.get("tag") or ctx.tag
+def _ui(git: SubprocessGit, args: argparse.Namespace) -> int:
+    from hermes.ui.server import MIN_TOKEN, Ui, make_server, new_token
 
-
-def _run_line(outcome: str, tag: str | None, head: str, report: RunReport) -> str:
-    if outcome == "would_create":
-        return f"would create tag {tag} at {head} (dry run; use --apply)"
-    if outcome == "created":
-        return f"created tag {tag} at {head}"
-    if outcome == "already_released" and report.outcome == "passed":
-        return f"already released {tag} at HEAD ({head})"
-    return report.message
+    token = os.environ.get("HERMES_UI_TOKEN") or new_token()
+    if len(token) < MIN_TOKEN:
+        print(f"error: HERMES_UI_TOKEN must be at least {MIN_TOKEN} characters", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        server = make_server(Ui(git, token=token, read_only=args.read_only), args.host, args.port)
+    except OSError as error:
+        print(f"error: can't listen on {args.host}:{args.port}: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    port = server.server_address[1]
+    host = f"[{args.host}]" if ":" in args.host else args.host
+    url = f"http://{host}:{port}/?token={token}"
+    # The URL is the only line on stdout, so a script can read it; flushed, as stdout is a pipe there.
+    print(url, flush=True)
+    if args.host in ("0.0.0.0", "::"):
+        print(f"listening on every address: open http://localhost:{port}/?token=... on this machine, "
+              "or the published port of the container", file=sys.stderr, flush=True)
+    if args.read_only:
+        print("read-only: previews only, no releases", file=sys.stderr, flush=True)
+    if args.open:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return EXIT_OK
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -244,6 +219,13 @@ def _parser() -> argparse.ArgumentParser:
         help="run STEP again even if it passed earlier in this release; `all` starts afresh",
     )
     run.set_defaults(handler=_run)
+    ui = commands.add_parser("ui", help="start the release UI in the browser (local only by default)")
+    ui.add_argument("--host", default="127.0.0.1",
+                    help="address to listen on (default 127.0.0.1; 0.0.0.0 inside a container)")
+    ui.add_argument("--port", type=int, default=0, help="port (default: any free port)")
+    ui.add_argument("--open", action="store_true", help="open the page in the browser")
+    ui.add_argument("--read-only", action="store_true", help="previews only: no release can be started")
+    ui.set_defaults(handler=_ui)
     status = commands.add_parser("status", help="list every component with its current and next version")
     status.add_argument("--json", action="store_true", help="print JSON instead of a table")
     status.set_defaults(handler=_status)

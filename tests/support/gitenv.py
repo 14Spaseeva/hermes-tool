@@ -146,12 +146,8 @@ class CliResult:
     stderr: str
 
 
-def run_cli(cwd: Path, *args: str, env: dict[str, str | None] | None = None) -> CliResult:
-    """Run `python -m hermes <args>` in `cwd`, with stdout and stderr kept apart.
-
-    Output is decoded from raw bytes, not read in text mode: text mode turns \r\n into \n,
-    which would hide a Windows line ending that breaks `v=$(hermes next-version core)`.
-    """
+def cli_env(env: dict[str, str | None] | None = None) -> dict[str, str]:
+    """The environment `python -m hermes` runs with in the tests: isolated git, this checkout."""
     full_env = isolated_env()
     full_env["PYTHONPATH"] = os.pathsep.join(
         p for p in (str(REPO_ROOT), full_env.get("PYTHONPATH", "")) if p
@@ -161,10 +157,32 @@ def run_cli(cwd: Path, *args: str, env: dict[str, str | None] | None = None) -> 
             full_env.pop(key, None)  # None removes the variable
         else:
             full_env[key] = value
+    return full_env
+
+
+def start_cli(cwd: Path, *args: str, env: dict[str, str | None] | None = None) -> subprocess.Popen:
+    """Start `python -m hermes <args>` in the background (a server); stdout is a text pipe."""
+    return subprocess.Popen(
+        [sys.executable, "-m", "hermes", *args],
+        cwd=cwd,
+        env=cli_env(env),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+    )
+
+
+def run_cli(cwd: Path, *args: str, env: dict[str, str | None] | None = None) -> CliResult:
+    """Run `python -m hermes <args>` in `cwd`, with stdout and stderr kept apart.
+
+    Output is decoded from raw bytes, not read in text mode: text mode turns \r\n into \n,
+    which would hide a Windows line ending that breaks `v=$(hermes next-version core)`.
+    """
     result = subprocess.run(
         [sys.executable, "-m", "hermes", *args],
         cwd=cwd,
-        env=full_env,
+        env=cli_env(env),
         capture_output=True,
     )
     return CliResult(

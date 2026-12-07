@@ -107,6 +107,20 @@ class FileRecords:
                 return _open(attempt)
         return None
 
+    def history(self, limit: int = 50) -> list[Attempt]:
+        """The newest attempts first, for the UI's History tab; damaged records are left out."""
+        if not self.directory.is_dir():
+            return []
+        found = []
+        for path in sorted(self.directory.glob("*.json"), reverse=True):
+            try:
+                found.append(Attempt.from_json(json.loads(path.read_text(encoding="utf-8"))))
+            except (OSError, ValueError, TypeError, AttributeError, KeyError):
+                continue
+            if len(found) == limit:
+                break
+        return found
+
     def save(self, attempt: Attempt) -> None:
         self.directory.mkdir(parents=True, exist_ok=True)
         path = self.directory / f"{attempt.id}.json"

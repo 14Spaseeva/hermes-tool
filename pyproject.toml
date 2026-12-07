@@ -20,5 +20,9 @@ hermes = "hermes.cli:main"
 [tool.setuptools.packages.find]
 include = ["hermes", "hermes.*"]
 
+[tool.setuptools.package-data]
+# The UI's page (S9): plain HTML, CSS and JavaScript, no build step.
+"hermes.ui" = ["static/*.html"]
+
 [tool.setuptools.dynamic]
 version = { attr = "hermes.__version__" }

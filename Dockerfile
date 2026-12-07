@@ -1,6 +1,8 @@
 # hermes as a container image, published to GitHub Packages (ghcr.io) by CI.
 #
 #   docker run --rm -v "$PWD:/repo" ghcr.io/14spaseeva/hermes-tool:dev next-version core
+#   docker run --rm -p 8080:8080 -v "$PWD:/repo" ghcr.io/14spaseeva/hermes-tool:dev ui --host 0.0.0.0 --port 8080
+#   docker run --rm -p 8080:8080 ghcr.io/14spaseeva/hermes-tool:dev staging    # Render, staging
 #
 # HERMES_VERSION is the dev build's version from scripts/dev-version.sh (e.g. 0.2.0-dev.42),
 # so `hermes --version` in the image names the build it came from.
@@ -29,6 +31,9 @@ COPY --from=build /dist/*.whl /tmp/
 RUN pip install --no-cache-dir /tmp/*.whl \
  && rm /tmp/*.whl \
  && git config --system --add safe.directory '*'
+COPY make-fixture.sh scripts/staging.sh scripts/docker-entrypoint.sh /opt/hermes/
+# `staging` is on PATH too, for a host that replaces the entrypoint rather than the command.
+RUN ln -s /opt/hermes/staging.sh /usr/local/bin/staging
 WORKDIR /repo
-ENTRYPOINT ["hermes"]
+ENTRYPOINT ["/opt/hermes/docker-entrypoint.sh"]
 CMD ["--help"]

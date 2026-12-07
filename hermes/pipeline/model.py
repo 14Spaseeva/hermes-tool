@@ -129,7 +129,7 @@ def _plain(value: Any) -> Any:
 class StepRecord:
     name: str
     stage: Stage
-    status: str  # passed, passed_earlier, failed, undone, not_applicable, not_run, stopped
+    status: str  # running, passed, passed_earlier, failed, undone, not_applicable, not_run, stopped
     summary: str = ""
     warnings: list[str] = field(default_factory=list)
 
