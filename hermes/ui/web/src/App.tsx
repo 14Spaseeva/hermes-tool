@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import {
+  BookOpen,
   CircleCheck,
   CircleX,
   Eye,
@@ -60,6 +61,28 @@ type Run = {
 }
 
 type Tab = "dashboard" | "history"
+
+// hermes's own documentation.
+// TODO: point both at `main` once rr/adr-0009-release-ui is merged; until then `main` has no
+// pipeline docs and no docs/examples/pipeline.toml.
+const DOCS_BRANCH = "rr/adr-0009-release-ui"
+const DOCS_URL = `https://github.com/14Spaseeva/hermes-tool/tree/${DOCS_BRANCH}#readme`
+const CONFIG_URL = `https://github.com/14Spaseeva/hermes-tool/blob/${DOCS_BRANCH}/docs/examples/pipeline.toml`
+
+function DocLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center gap-1 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+    >
+      <BookOpen className="size-4" aria-hidden />
+      {children}
+      <span className="sr-only">(opens in a new tab)</span>
+    </a>
+  )
+}
 
 const tabFromHash = (): Tab => (location.hash === "#history" ? "history" : "dashboard")
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -298,12 +321,15 @@ export default function App() {
               "loading…"
             )}
           </p>
-          <div
-            className="ml-auto flex items-center gap-2"
-            title="Run every step in preview mode: nothing is written, tagged or pushed"
-          >
-            <Switch id="dry-run" checked={dryRun} onCheckedChange={changeDryRun} />
-            <Label htmlFor="dry-run">Dry run</Label>
+          <div className="ml-auto flex items-center gap-5">
+            <DocLink href={DOCS_URL}>Docs</DocLink>
+            <div
+              className="flex items-center gap-2"
+              title="Run every step in preview mode: nothing is written, tagged or pushed"
+            >
+              <Switch id="dry-run" checked={dryRun} onCheckedChange={changeDryRun} />
+              <Label htmlFor="dry-run">Dry run</Label>
+            </div>
           </div>
         </div>
       </header>
@@ -604,7 +630,10 @@ function PreviewCard({
             )}
           </section>
           <section className="min-w-0 space-y-2">
-            <h3 className="text-sm font-medium text-muted-foreground">Pipeline (dry run)</h3>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="text-sm font-medium text-muted-foreground">Pipeline (dry run)</h3>
+              <DocLink href={CONFIG_URL}>How to configure</DocLink>
+            </div>
             {loading ? (
               <div className="space-y-2">
                 {[0, 1, 2, 3].map((i) => (
