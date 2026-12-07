@@ -1,0 +1,150 @@
+# Release pipeline for this monorepo.
+#
+# Example for hermes ADR 0009 / proposal 0001. hermes doesn't read this file yet: it shows
+# what a repository would write once the pipeline exists. In a target repository it lives at
+# .hermes/pipeline.toml; the scripts/release/*.sh it calls belong to that repository and are
+# not part of hermes.
+#
+# Built-in steps run without being listed here:
+#   preflight  check-shallow, check-tree, check-identity   (run on every run and every retry)
+#   plan       plan                                         (sets version, tag, changelog)
+#   tag        tag                                          (creates <component>/vX.Y.Z)
+# check-tree, plan and tag can't be switched off.
+#
+# Stage order: preflight, plan, prepare, verify, tag, publish, notify, then on-failure
+# (only after a failure) and finally (always).
+#
+# In `run` and `with` values:
+#   {component} {version} {tag} {head}   the release being made
+#   {steps.<step>.<key>}                 an output of an earlier step (written to $HERMES_OUTPUT)
+#   {failed_step}                        in on-failure steps: the step that failed
+# Commands also get HERMES_COMPONENT, HERMES_VERSION, HERMES_TAG, HERMES_HEAD, HERMES_DRY_RUN,
+# HERMES_CHANGELOG_FILE and HERMES_OUTPUT as environment variables.
+#
+# A step that passed doesn't run again for the same component, tag and commit, unless its
+# definition here changes or someone asks for it with `hermes run <c> --rerun <step>`.
+
+schema = 1
+
+[defaults]
+shell = "bash"
+timeout = "10m"
+
+
+# ── preflight ────────────────────────────────────────────────────────────────────────────
+# A repository's own preflight steps are skipped on retry like any other step, unless they
+# say `always = true`: this one checks something that can change without a new commit.
+
+[[step]]
+name   = "remote-reachable"
+stage  = "preflight"
+always = true
+run    = "git ls-remote --exit-code origin HEAD >/dev/null"
+
+
+# ── plan ─────────────────────────────────────────────────────────────────────────────────
+# Runs after the built-in `plan`, so {version} is known. Refuses a major release from a
+# maintenance branch.
+
+[[step]]
+name  = "no-major-on-maintenance"
+stage = "plan"
+after = "plan"
+run   = "scripts/release/check-major.sh"
+
+
+# ── prepare ──────────────────────────────────────────────────────────────────────────────
+# Writes the changelog into the component and commits it. HEAD moves; the tag goes on the
+# new commit. On retry this step is skipped, so the commit isn't made twice.
+
+[[step]]
+name  = "changelog-file"
+stage = "prepare"
+uses  = "hermes/changelog-file"
+with  = { path = "components/{component}/CHANGELOG.md", commit = true, message = "chore(release): {tag}" }
+
+
+# ── verify ───────────────────────────────────────────────────────────────────────────────
+
+[[step]]
+name  = "test"
+stage = "verify"
+run   = "scripts/release/test-component.sh {component}"
+
+[[step]]
+name  = "web-docs"
+stage = "verify"
+when  = { component = ["web"] }
+run   = "test -s components/web/README.md"
+
+
+# ── tag ──────────────────────────────────────────────────────────────────────────────────
+# `before` places a step right next to a built-in one: this runs just before the tag is made.
+
+[[step]]
+name   = "licence-headers"
+stage  = "tag"
+before = "tag"
+run    = "scripts/release/check-licence.sh {component}"
+
+
+# ── publish ──────────────────────────────────────────────────────────────────────────────
+# Pushing the tag can't be undone: it's the point of no return, shown in the preview. If a
+# later step fails, nothing before it is undone, and a retry starts from the failed step.
+
+[[step]]
+name         = "push-tag"
+stage        = "publish"
+uses         = "hermes/push-tag"
+with         = { remote = "origin", branch = true }   # also push the changelog commit
+irreversible = true
+
+[[step]]
+name         = "github-release"
+stage        = "publish"
+uses         = "hermes/github-release"              # needs the `gh` CLI, logged in
+with         = { title = "{component} {version}", notes = "changelog" }
+irreversible = true
+
+[[step]]
+name         = "deploy-web"
+stage        = "publish"
+when         = { component = ["web"] }
+run          = "scripts/release/deploy.sh {component} {version}"
+preview      = "scripts/release/deploy.sh --dry-run {component} {version}"
+irreversible = true
+timeout      = "20m"
+
+
+# ── notify ───────────────────────────────────────────────────────────────────────────────
+
+[[step]]
+name  = "announce"
+stage = "notify"
+run   = "scripts/release/notify.sh '{tag} released' '{steps.deploy-web.url}'"
+
+
+# ── on-failure / finally ─────────────────────────────────────────────────────────────────
+
+[[step]]
+name  = "alert"
+stage = "on-failure"
+run   = "scripts/release/notify.sh '{tag} failed at {failed_step}' ''"
+
+[[step]]
+name  = "cleanup"
+stage = "finally"
+run   = "rm -rf .release-tmp"
+
+
+# ── a step shared between repositories ───────────────────────────────────────────────────
+# A Python package that registers `acme/sbom` under the `hermes.steps` entry point.
+# Switched off here; set enabled = true once the package is installed.
+
+[[step]]
+name    = "sbom"
+stage   = "publish"
+before  = "github-release"
+uses    = "acme/sbom"
+with    = { format = "cyclonedx" }
+enabled = false
