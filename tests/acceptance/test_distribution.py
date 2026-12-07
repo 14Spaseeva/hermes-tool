@@ -14,6 +14,7 @@ import hermes
 from tests.support.gitenv import REPO_ROOT, _bash, run_cli
 
 CHECK_TAG = REPO_ROOT / "scripts" / "check-release-tag.sh"
+DEV_VERSION = REPO_ROOT / "scripts" / "dev-version.sh"
 
 
 class Version(unittest.TestCase):
@@ -50,6 +51,34 @@ class ReleaseTagCheck(unittest.TestCase):
                 result = self.check(tag)
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(hermes.__version__, result.stderr)
+
+
+class DevVersion(unittest.TestCase):
+    """scripts/dev-version.sh names the dev build CI publishes as a container image.
+
+    The next minor after the last release, with the build number as a numeric prerelease
+    identifier, so semver orders dev.10 after dev.9.
+    """
+
+    def dev_version(self, *args):
+        return subprocess.run([_bash(), DEV_VERSION.as_posix(), *args], capture_output=True, text=True)
+
+    def test_next_minor_with_the_build_number(self):
+        major, minor, _ = (int(part) for part in hermes.__version__.split("."))
+        result = self.dev_version("42")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"{major}.{minor + 1}.0-dev.42\n")
+
+    def test_bad_build_numbers_are_refused(self):
+        for bad in ("", "abc", "07", "-1", "1.2"):
+            with self.subTest(build=bad):
+                result = self.dev_version(bad)
+                self.assertEqual((result.returncode, result.stdout), (1, ""))
+                self.assertIn("build number", result.stderr)
+
+    def test_missing_build_number_is_refused(self):
+        result = self.dev_version()
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
 
 
 class ReadmeDownload(unittest.TestCase):

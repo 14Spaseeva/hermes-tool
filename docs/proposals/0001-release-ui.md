@@ -418,6 +418,13 @@ items 2, 3, 4, 6, 7 and 8; items 1 and 5 are open questions in the ADR index.
 - 2026-12-07: **The UI is local-only for now.** A shared instance (on a CI runner or a team
   server) may be built later, so the design keeps that possible, but authentication is out of
   scope for this proposal. See "Extensions".
+- 2026-12-07: **A staging instance simulates the whole pipeline**, as the one exception to
+  local-only. It runs the dev image on a throwaway `make-fixture.sh` repository whose `origin`
+  is a bare repository in the same container, so every step, `publish` included, really runs
+  but nothing leaves the container. It holds no credentials. Where it's hosted is still open.
+- 2026-12-07: **Dev images of hermes** are published to GitHub Packages from now on: every green
+  push to `main` or `rr/**` gives `ghcr.io/14spaseeva/hermes-tool:0.2.0-dev.<build number>` (the
+  next minor after the last release) and `:dev`.
 
 ## Delivery plan
 
@@ -427,9 +434,11 @@ first, with integration tests on a fresh `make-fixture.sh` repo.
 | Slice | Scope | Done when |
 |---|---|---|
 | S6 | `hermes status [--json]` and `--json` on the existing commands | the dashboard's data is available from the CLI; acceptance tests on all three fixtures |
+| S6b | dev images: `Dockerfile`, `scripts/dev-version.sh`, CI job pushing `<next minor>-dev.<n>` and `dev` to ghcr.io | the script is tested; CI smoke-tests the image on a fixture before pushing |
 | S7 | `pipeline` package: stages, step contract, default pipeline = today's `release`; `hermes run <c> [--apply]`; run log with passed-step records | `hermes run` on the fixtures gives exactly the same tags and outputs as `release`; unit tests for ordering, `before`/`after`, undo, and the attempt key (same tag and commit skips; a new commit, a changed config or `--rerun` runs again) |
 | S8 | `.hermes/pipeline.toml`: command steps, env vars, `$HERMES_OUTPUT`, `when` | a fixture with a `publish` step that fails once: the retry doesn't run the steps that passed (a counter file shows each ran once) and finishes the release; a `prepare` step that commits is not repeated on retry |
-| S9 | `hermes ui`: dashboard, preview, one-click release, live log, history | a test drives the JSON API end to end on a fixture; the page is checked by hand in a browser on macOS, Linux and Windows |
+| S9 | `hermes ui`: dashboard, preview, one-click release, live log, history; `--host` for containers | a test drives the JSON API end to end on a fixture; the page is checked by hand in a browser on macOS, Linux and Windows |
+| S9b | staging: an image entrypoint that builds a fixture with a bare `origin` and starts `hermes ui --host 0.0.0.0`; deploy to the chosen host | a full one-click release on staging, `publish` included, pushes only into the container's bare repo |
 | S10 | built-ins `changelog-file`, `push-tag`, `github-release`; entry-point plugins | push tested against a local bare repo; `github-release` tested with a fake `gh` on `PATH` |
 
 S6 and S7 are useful even if the UI is never built: scripts and CI get JSON output and the
@@ -443,7 +452,8 @@ Each of these is just a new step or stage, not a redesign:
 - **Prereleases:** `release --pre rc` (on the roadmap) adds a field to the plan; the pipeline
   doesn't change.
 - **Release order between components:** "Release all" reads a dependency graph.
-- **The container image** on the roadmap: `hermes ui` can run in it, with the repo mounted.
+- **The container image:** dev images are published now (S6b). `hermes ui` can run in one with
+  the repo mounted, and the staging instance (S9b) is one.
 - **A shared instance** (on a CI runner or a team server), maybe later. Not built now, but
   nothing in this design blocks it:
   - the UI talks to the pipeline only through the JSON API, so a shared server is a new way
@@ -461,4 +471,4 @@ Each of these is just a new step or stage, not a redesign:
 
 ## Open questions
 
-- None right now.
+- Where the staging instance runs, and who can open it.

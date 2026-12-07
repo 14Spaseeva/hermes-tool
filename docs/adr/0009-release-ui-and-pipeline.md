@@ -73,6 +73,16 @@ is in [docs/examples/pipeline.toml](../examples/pipeline.toml).
   `Origin` check, one static page with no build step, and live output over server-sent events.
   It uses the same JSON API as `hermes run --json`. A shared instance may come later and
   needs its own ADR (authentication, roles, credentials).
+- **One exception: a staging instance that simulates the whole pipeline.** It runs the
+  published dev image (`ghcr.io/14spaseeva/hermes-tool:<next minor>-dev.<build>`) on a
+  throwaway repository built by `make-fixture.sh`, whose `origin` is a bare repository inside
+  the same container. Every step, including `push-tag` and other `publish` steps, really runs,
+  but nothing leaves the container and it holds no credentials. It can be reset by restarting.
+  Inside a container `hermes ui` has to listen on `0.0.0.0` (`--host`), so the token stays
+  required. The host it runs on is still open (ADR index).
+- **Dev images:** every green push to `main` or `rr/**` publishes a container image tagged
+  `<next minor>-dev.<build number>` (from `scripts/dev-version.sh`) and `dev`. The build number
+  is a separate numeric identifier, so semver orders `dev.10` after `dev.9`.
 
 ## Considered
 - **Hard-code push, GitHub Release and notifications into `release`:** every new need becomes
@@ -111,3 +121,4 @@ is in [docs/examples/pipeline.toml](../examples/pipeline.toml).
 - 2026-12-07: aligned with proposal 0001: default vs optional built-in steps, `check-shallow`
   can't be switched off, the point of no return is the first irreversible step,
   `on-failure`/`finally` always run, the `hermes run` CLI.
+- 2026-12-07: staging instance and dev images added.

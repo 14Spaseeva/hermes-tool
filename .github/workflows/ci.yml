@@ -74,3 +74,38 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/*.whl --title "hermes $GITHUB_REF_NAME" --notes "Build ${{ github.run_number }}"
+
+  image:
+    # Every green push to main or rr/** publishes a dev image to GitHub Packages (ghcr.io),
+    # tagged <next minor>-dev.<build number> (scripts/dev-version.sh) and `dev`. Pull requests
+    # don't publish: their token can't write packages. Release tags are left to `package`.
+    needs: test
+    if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Work out the dev version
+        id: version
+        run: echo "version=$(scripts/dev-version.sh "${{ github.run_number }}")" >> "$GITHUB_OUTPUT"
+      - name: Build the image
+        run: docker build --build-arg HERMES_VERSION="${{ steps.version.outputs.version }}" -t hermes-tool:ci .
+      - name: Smoke-test the image on the test fixture
+        run: |
+          bash make-fixture.sh "$RUNNER_TEMP/demo"
+          test "$(docker run --rm hermes-tool:ci --version)" = "hermes ${{ steps.version.outputs.version }}"
+          test "$(docker run --rm -v "$RUNNER_TEMP/demo:/repo" hermes-tool:ci next-version core)" = "2.0.0"
+      - name: Log in to GitHub Packages
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Push the image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for tag in "${{ steps.version.outputs.version }}" dev; do
+            docker tag hermes-tool:ci "$image:$tag"
+            docker push "$image:$tag"
+          done
+          echo "pushed $image:${{ steps.version.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"

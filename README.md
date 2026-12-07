@@ -41,6 +41,20 @@ python3 -m pip install "$url"
 `pipx install <url or file>` works the same way and keeps `hermes` in its own environment.
 Installing a release wheel needs no build step and no other downloads.
 
+**As a container image.** Every green build of `main` (and of `rr/**` branches) is published to
+[GitHub Packages](https://github.com/14Spaseeva/hermes-tool/pkgs/container/hermes-tool) as a
+dev image, tagged `0.2.0-dev.<build number>` (the next minor after the last release) and
+`dev`. Mount the repository at `/repo`:
+
+```bash
+docker run --rm -v "$PWD:/repo" ghcr.io/14spaseeva/hermes-tool:dev next-version core
+docker run --rm -v "$PWD:/repo" \
+  -e GIT_COMMITTER_NAME="Your Name" -e GIT_COMMITTER_EMAIL=you@example.com \
+  ghcr.io/14spaseeva/hermes-tool:dev release core --apply   # tagging needs an identity
+```
+
+Dev images are for trying out unreleased work; for a stable version use the wheel above.
+
 **From source** (for development):
 
 ```bash
@@ -288,7 +302,7 @@ python3 -m unittest discover -s tests -t . -v
 ```
 
 ```
-Ran 151 tests in 51.9s
+Ran 154 tests in 51.1s
 
 OK
 ```
@@ -299,7 +313,7 @@ bash and git. They never touch a local `fixture/`. Each test builds a fresh repo
 
 | Folder | Tests | What |
 |---|---|---|
-| `tests/acceptance/` | 91 | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures (the expected outputs live here), plus the tool's own version, release-tag check and README download link |
+| `tests/acceptance/` | 94 | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures (the expected outputs live here), plus the tool's own version, release-tag check and README download link |
 | `tests/git/` | 27 | git edge cases, at least one per pitfall in [AGENTS.md](AGENTS.md): lightweight, nested and unreachable tags, merges, subdirectories, detached HEAD, shallow clones, empty repos |
 | `tests/unit/` | 33 | the pure core: semver, Conventional Commits, bumps, changelog rendering |
 

@@ -13,6 +13,8 @@
 | [0009](0009-release-ui-and-pipeline.md) | Releases run through a pipeline of fixed stages that any repository can extend, started from a local UI or the CLI | proposed |
 
 Open questions (decide when the code reaches them, not before):
+- Where the staging instance of `hermes ui` runs (a host for the dev image), and who can open
+  it (ADR 0009)
 - Pipeline config format and the Python floor: TOML needs `tomllib` (Python 3.11+); 3.10 is
   end of life since October 2026 (ADR 0009)
 - After a `prepare` step commits and moves HEAD, how the plan is checked again so the release

@@ -1,0 +1,6 @@
+# Only pyproject.toml, README.md and hermes/ go into the image.
+*
+!pyproject.toml
+!README.md
+!hermes/
+hermes/**/__pycache__
