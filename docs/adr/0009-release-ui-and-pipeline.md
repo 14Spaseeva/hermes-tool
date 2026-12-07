@@ -1,6 +1,6 @@
 # 0009. Releases run through a pipeline of fixed stages that any repository can extend, started from a local UI or the CLI
 
-Status: accepted; proposal 1 accepted
+Status: accepted; proposal 1 accepted; the UI page rule is partly superseded by [0011](0011-ui-react-shadcn.md)
 Date: 2026-12-07
 
 ## Context
@@ -161,3 +161,5 @@ Added to the Decision:
 - 2026-12-07: proposal 1 added (S8: default-step timeout, version check at tag, steps with nothing to undo, placeholder syntax).
 - 2026-12-07: proposal 1 accepted.
 - 2026-12-07: verification and completion tracked in [issue #2](https://github.com/14Spaseeva/hermes-tool/issues/2).
+- 2026-12-07: [ADR 0011](0011-ui-react-shadcn.md) proposed: the page becomes a Vite + React + shadcn/ui build instead of "one static page with no build step".
+- 2026-12-07: the UI page rule superseded by ADR 0011 (accepted).
