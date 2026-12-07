@@ -98,8 +98,9 @@ class Ui:
 
     def status(self) -> dict:
         body, warnings = views.repo_status(self.git)
+        page = views.web_url(self.git.remote_url("origin"))
         return {**body, "repository": self.git.top.name,
-                "repository_url": views.web_url(self.git.remote_url("origin")),
+                "repository_url": page, "commit_url": views.commit_url(page),
                 "read_only": self.read_only, "warnings": warnings}
 
     def _steps(self, component: object):

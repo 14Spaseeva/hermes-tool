@@ -76,7 +76,7 @@
       <thead><tr><th>component</th><th>current</th><th>next</th><th>commits</th><th></th></tr></thead>
       <tbody id="components"></tbody>
     </table>
-    <p class="muted" id="warnings"></p>
+    <div class="muted" id="warnings"></div>
 
     <div class="panel" id="preview" hidden>
       <h2><span class="grow" id="preview-title"></span><button id="preview-close" aria-label="Close">×</button></h2>
@@ -133,6 +133,25 @@ async function api(method, path, body) {
   return data;
 }
 
+// Commit hashes in any text the page shows become links to the commit's page, when the
+// repository has one. A hash has both letters and digits, so versions and numbers stay text.
+const HASH = /\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}\b/g;
+
+function linked(text) {
+  const template = status && status.commit_url;
+  if (!template || !text) return [text ?? ""];
+  const parts = [];
+  let last = 0;
+  for (const match of text.matchAll(HASH)) {
+    parts.push(text.slice(last, match.index));
+    parts.push(el("a", { href: template.replace("{hash}", match[0]), target: "_blank",
+                         rel: "noopener noreferrer", class: "mono" }, match[0]));
+    last = match.index + match[0].length;
+  }
+  parts.push(text.slice(last));
+  return parts;
+}
+
 function banner(kind, text) {
   $("banners").append(el("div", { class: `banner ${kind}` }, text));
 }
@@ -161,7 +180,7 @@ async function loadStatus() {
   const repo = status.repository_url
     ? el("a", { href: status.repository_url, target: "_blank", rel: "noopener noreferrer" }, name) : name;
   $("facts").replaceChildren("repo ", repo, " · HEAD ",
-    el("b", { class: "mono" }, status.head), " · tree ",
+    el("b", { class: "mono" }, ...linked(status.head)), " · tree ",
     el("b", {}, status.dirty.length ? "dirty" : "clean"));
   const why = blocker();
   if (status.read_only) banner("warn", "Read-only server: you can preview releases, not start them.");
@@ -181,7 +200,7 @@ async function loadStatus() {
   all.onclick = () => previewAll(true);
   if (!ready) { all.disabled = true; all.title = "nothing to release"; }
   $("all-slot").replaceChildren(ready ? el("button", { onclick: () => previewAll(false) }, "Preview all") : "", " ", all);
-  $("warnings").textContent = status.warnings.map((w) => `⚠ ${w}`).join("\n");
+  $("warnings").replaceChildren(...status.warnings.flatMap((w) => [el("div", {}, "⚠ ", ...linked(w))]));
 }
 
 function releaseButton(component, label) {
@@ -196,7 +215,7 @@ function stepRow(step, point) {
     el("span", { class: `s-${step.status}` }, MARK[step.status] || "?"),
     el("span", { class: "muted" }, step.stage),
     el("span", {}, step.name),
-    el("span", { class: "mono" }, step.summary || (step.name === point ? "point of no return" : "")));
+    el("span", { class: "mono" }, ...linked(step.summary || (step.name === point ? "point of no return" : ""))));
 }
 
 // "Release" always previews first: if any step can't be done, the release doesn't start.
@@ -214,9 +233,9 @@ async function preview(component, thenRelease = false) {
     return null;
   }
   $("preview-title").textContent = result.tag ? `Release ${result.tag}` : `Preview: ${component}`;
-  $("preview-changelog").textContent = result.changelog ?? `(no changelog: ${result.message})`;
+  $("preview-changelog").replaceChildren(...linked(result.changelog ?? `(no changelog: ${result.message})`));
   $("preview-steps").replaceChildren(...result.steps.map((s) => stepRow(s, result.point_of_no_return)));
-  $("preview-result").textContent = result.message;
+  $("preview-result").replaceChildren(...linked(result.message));
   const ok = result.outcome === "would_create";
   const button = releaseButton(component, result.tag ? `Release ${result.tag}` : "Release");
   if (!ok) { button.disabled = true; button.title = result.message; }
@@ -250,7 +269,7 @@ async function previewAll(thenRelease) {
     if (run.outcome === "would_create") rows.push(...run.steps.map((s) => stepRow(s, run.point_of_no_return)));
   }
   $("preview-steps").replaceChildren(...rows);
-  $("preview-changelog").textContent = result.runs.map((r) => r.changelog).filter(Boolean).join("\n") || "(nothing to release)";
+  $("preview-changelog").replaceChildren(...linked(result.runs.map((r) => r.changelog).filter(Boolean).join("\n") || "(nothing to release)"));
   $("preview-result").textContent = result.message;
   const ok = result.outcome === "passed" && result.runs.some((r) => r.outcome === "would_create");
   const button = releaseButton(null, "Release all");
@@ -298,7 +317,7 @@ function follow(id, component) {
     const result = JSON.parse(event.data);
     busy = false;
     $("run-result").replaceChildren(el("span", { class: result.outcome === "failed" ? "s-failed" : "s-passed" },
-      result.message),
+      ...linked(result.message)),
       ...(result.runs && component === "all" ? result.runs.map((r) => el("div", { class: r.outcome === "failed" ? "s-failed" : "muted" },
         `${r.component}: ${r.message ?? r.outcome}`)) : []),
       ...result.warnings.map((w) => el("div", { class: "muted" }, `⚠ ${w}`)));

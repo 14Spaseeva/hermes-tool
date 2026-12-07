@@ -2,7 +2,7 @@
 
 import unittest
 
-from hermes.pipeline.views import web_url
+from hermes.pipeline.views import commit_url, web_url
 
 
 class WebUrl(unittest.TestCase):
@@ -26,3 +26,20 @@ class WebUrl(unittest.TestCase):
                        "../fixture"):
             with self.subTest(remote):
                 self.assertIsNone(web_url(remote))
+
+
+class CommitUrl(unittest.TestCase):
+    """The page fills `{hash}` in; each host has its own path."""
+
+    def test_hosts(self):
+        for page, template in (
+            ("https://github.com/acme/repo", "https://github.com/acme/repo/commit/{hash}"),
+            ("https://gitlab.com/group/sub/repo", "https://gitlab.com/group/sub/repo/-/commit/{hash}"),
+            ("https://bitbucket.org/team/repo", "https://bitbucket.org/team/repo/commits/{hash}"),
+            ("https://git.example.com/team/repo", "https://git.example.com/team/repo/commit/{hash}"),
+        ):
+            with self.subTest(page):
+                self.assertEqual(commit_url(page), template)
+
+    def test_no_page_no_links(self):
+        self.assertIsNone(commit_url(None))

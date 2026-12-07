@@ -57,6 +57,18 @@ def web_url(remote: str | None) -> str | None:
     return f"{scheme}://{parts.hostname}{path}" if path.strip("/") else None
 
 
+def commit_url(page: str | None) -> str | None:
+    """A link template for one commit on the repository's web page; the UI fills in {hash}."""
+    if page is None:
+        return None
+    host = urlsplit(page).hostname or ""
+    if "gitlab" in host:
+        return f"{page}/-/commit/{{hash}}"
+    if "bitbucket" in host:
+        return f"{page}/commits/{{hash}}"
+    return f"{page}/commit/{{hash}}"  # GitHub, Gitea, Forgejo
+
+
 def step_json(record: StepRecord) -> dict:
     return {"stage": record.stage.value, "name": record.name, "status": record.status, "summary": record.summary}
 

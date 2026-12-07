@@ -153,6 +153,7 @@ class Dashboard(_Ui):
         self.assertEqual({k: body[k] for k in expected}, expected)
         self.assertEqual(body["repository"], self.repo.name)
         self.assertIsNone(body["repository_url"])  # the fixture has no remote
+        self.assertIsNone(body["commit_url"])
         self.assertFalse(body["read_only"])
 
     def test_the_repository_links_to_its_web_page(self):
@@ -160,6 +161,7 @@ class Dashboard(_Ui):
         self.start()
         _, body = self.call("GET", "/api/status")
         self.assertEqual(body["repository_url"], "https://github.com/14Spaseeva/fixture-pipeline")
+        self.assertEqual(body["commit_url"], "https://github.com/14Spaseeva/fixture-pipeline/commit/{hash}")
 
 
 class Preview(_Ui):
