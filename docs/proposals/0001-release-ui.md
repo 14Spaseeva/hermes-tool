@@ -1,6 +1,6 @@
 # Proposal 0001. A release UI with one-click releases and a pipeline you can extend
 
-Status: proposed
+Status: accepted (ADR 0009)
 Date: 2026-12-07
 
 ## Summary

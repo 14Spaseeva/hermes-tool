@@ -1,6 +1,6 @@
 # 0009. Releases run through a pipeline of fixed stages that any repository can extend, started from a local UI or the CLI
 
-Status: proposed
+Status: accepted
 Date: 2026-12-07
 
 ## Context
@@ -122,3 +122,4 @@ is in [docs/examples/pipeline.toml](../examples/pipeline.toml).
   can't be switched off, the point of no return is the first irreversible step,
   `on-failure`/`finally` always run, the `hermes run` CLI.
 - 2026-12-07: staging instance and dev images added.
+- 2026-12-07: accepted.
