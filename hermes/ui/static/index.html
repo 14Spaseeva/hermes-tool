@@ -56,6 +56,13 @@
   .s-not_run, .s-not_applicable { color: var(--muted); }
   .result { margin-top: .75rem; font-weight: 600; }
   label.dry { display: inline-flex; gap: .35rem; align-items: center; color: var(--muted); cursor: pointer; }
+  .scroll { overflow-x: auto; }
+  a { color: var(--accent); }
+  /* At 320 px the header wraps instead of pushing the page sideways. */
+  header > * { min-width: 0; }
+  header .facts, #warnings { overflow-wrap: anywhere; }
+  nav { flex-wrap: wrap; }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -75,10 +82,10 @@
   <div id="banners"></div>
 
   <section id="dashboard">
-    <table>
-      <thead><tr><th>component</th><th>current</th><th>next</th><th>commits</th><th></th></tr></thead>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">component</th><th scope="col">current</th><th scope="col">next</th><th scope="col">commits</th><th scope="col"><span hidden>actions</span></th></tr></thead>
       <tbody id="components"></tbody>
-    </table>
+    </table></div>
     <div class="muted" id="warnings"></div>
 
     <div class="panel" id="preview" hidden>
@@ -93,23 +100,26 @@
 
     <div class="panel" id="run" hidden>
       <h2><span class="grow" id="run-title"></span><button id="run-retry" hidden>Retry</button></h2>
-      <ol class="steps" id="run-steps"></ol>
-      <p class="result" id="run-result"></p>
+      <ol class="steps" id="run-steps" aria-live="polite"></ol>
+      <p class="result" id="run-result" aria-live="polite"></p>
     </div>
   </section>
 
   <section id="history" hidden>
-    <table>
-      <thead><tr><th>started</th><th>component</th><th>tag</th><th>status</th><th>steps passed</th></tr></thead>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">started</th><th scope="col">component</th><th scope="col">tag</th><th scope="col">status</th><th scope="col">steps passed</th></tr></thead>
       <tbody id="history-rows"></tbody>
-    </table>
+    </table></div>
   </section>
 </main>
 
 <script>
 "use strict";
 // The token comes from the URL `hermes ui` printed; every API call sends it.
-const token = new URLSearchParams(location.search).get("token") || "";
+// It is kept for this tab and taken out of the address bar, so it isn't shown or shared.
+const token = new URLSearchParams(location.search).get("token") || sessionStorage.getItem("hermes.token") || "";
+sessionStorage.setItem("hermes.token", token);
+if (location.search) history.replaceState(null, "", location.pathname);
 const $ = (id) => document.getElementById(id);
 const MARK = { passed: "✓", passed_earlier: "✓", failed: "✗", undone: "↺", running: "●",
                not_run: "○", not_applicable: "–", stopped: "■" };
@@ -223,11 +233,12 @@ function releaseButton(component, label) {
 }
 
 function stepRow(step, point) {
-  return el("li", { class: step.name === point ? "point" : "" },
-    el("span", { class: `s-${step.status}` }, MARK[step.status] || "?"),
+  const last = step.name === point;  // irreversible: named in text, not only by the dashed line
+  return el("li", { class: last ? "point" : "" },
+    el("span", { class: `s-${step.status}`, title: step.status.replace("_", " ") }, MARK[step.status] || "?"),
     el("span", { class: "muted" }, step.stage),
-    el("span", {}, step.name),
-    el("span", { class: "mono" }, ...linked(step.summary || (step.name === point ? "point of no return" : ""))));
+    el("span", {}, step.name, last ? el("div", { class: "s-failed" }, "⛔ point of no return") : ""),
+    el("span", { class: "mono" }, ...linked(step.summary)));
 }
 
 // "Release" always previews first: if any step can't be done, the release doesn't start.
