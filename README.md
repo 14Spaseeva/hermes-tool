@@ -17,11 +17,11 @@ Each `hermes` release is published as a wheel on
 [GitHub Releases](https://github.com/14Spaseeva/hermes-tool/releases). That's this project's
 package registry: GitHub Packages has no Python registry.
 
-**A specific release** (the current one is `v0.1.0`):
+**A specific release** (the current one is `v0.1.1`):
 
 ```bash
-python3 -m pip install https://github.com/14Spaseeva/hermes-tool/releases/download/v0.1.0/hermes_release-0.1.0-py3-none-any.whl
-hermes --version          # hermes 0.1.0
+python3 -m pip install https://github.com/14Spaseeva/hermes-tool/releases/download/v0.1.1/hermes_release-0.1.1-py3-none-any.whl
+hermes --version          # hermes 0.1.1
 ```
 
 **The latest release.** Its wheel's filename carries the version, so look it up through
@@ -60,7 +60,7 @@ built by `make-fixture.sh`. The fixture is deterministic, so you'll see exactly 
 shown here.
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/14Spaseeva/hermes-tool/v0.1.0/make-fixture.sh
+curl -fsSLO https://raw.githubusercontent.com/14Spaseeva/hermes-tool/v0.1.1/make-fixture.sh
 bash make-fixture.sh demo        # a monorepo with components core, cli, web, agent
 cd demo
 ```
@@ -321,7 +321,7 @@ CI runs the tests and builds the wheel. Then
 ## Status and next steps
 
 Done: the three commands and every rule above, tested on all three fixture scenarios and
-green in CI on Linux, macOS and Windows. Released as `v0.1.0` on GitHub Releases.
+green in CI on Linux, macOS and Windows. Released as `v0.1.1` on GitHub Releases.
 
 Not done yet:
 - **No linter** in CI.
