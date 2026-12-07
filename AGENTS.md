@@ -25,7 +25,7 @@ default; refuses on a dirty tree; does nothing if HEAD already has a tag for tha
 | `AI-USAGE.md` | deliverable about how AI was used; has a running log (update it per slice) |
 | `docs/diary.md` | the human's detailed work diary, written in English *(not yet created; the human owns it, don't write to it unless asked)* |
 | `scripts/export-transcripts.sh` | copies Claude Code transcripts into `ai-transcripts/` |
-| `.claude/` | `agents/reviewer.md` subagent, `skills/adr/` skill |
+| `.claude/` | `agents/reviewer.md` subagent; skills `skills/adr/` and `skills/web-ui-design/` (UX/UI rules for `hermes ui`) |
 | `/fixture/`, `ai-transcripts/` | gitignored; tests must not use `fixture/`, transcripts are reviewed by hand before sharing |
 
 A file marked *not yet created* is planned. If you need one before it exists, say so; don't
