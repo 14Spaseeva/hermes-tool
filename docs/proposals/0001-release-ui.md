@@ -127,7 +127,7 @@ The existing rule, that dependencies point down only, stays. Two layers are adde
 A pipeline is a fixed list of **stages**. Their order is part of hermes's contract, so a step
 added to a stage always knows what has already happened:
 
-| # | Stage | What's true when it starts | Built-in steps |
+| # | Stage | What's true when it starts | Default steps |
 |---|---|---|---|
 | 1 | `preflight` | nothing yet | `check-shallow`, `check-tree`, `check-identity` |
 | 2 | `plan` | the repo can be released from | `plan` (sets `version`, `tag`, `changelog`) |
@@ -144,9 +144,11 @@ added to a stage always knows what has already happened:
 `before: tag`. Steps can be added to every stage, including `preflight` and `plan`. A
 `plan` step could, for example, refuse a major release on a maintenance branch.
 
-Built-in steps can be switched off (`enabled = false`), but not the ones the rules depend on
-(`check-tree`, `plan`, `tag`). That keeps ADR 0003 and the idempotence rules true whatever the
-repository's config says.
+The **default steps** in the table are always there without being listed. A `[[step]]` with a
+default step's name and no `run` or `uses` configures it, for example
+`name = "check-identity"`, `enabled = false`. Only `check-identity` can be switched off: the
+rules depend on `check-tree`, `plan` and `tag` (ADR 0003 and the idempotence rules), and the git
+layer refuses a shallow clone whatever the config says (pitfall 10).
 
 ### The step contract
 
@@ -155,6 +157,7 @@ class Step(Protocol):
     name: str
     stage: Stage
     irreversible: bool          # True from the first step others can see (push, publish)
+    always: bool                # run on every retry, even after it passed
 
     def applies(self, ctx: RunContext) -> bool: ...      # e.g. only for component "web"
     def preview(self, ctx: RunContext) -> StepPreview: ... # dry run: what it would do; raises if it can't
@@ -172,6 +175,7 @@ class RunContext:
     changelog: str | None
     dry_run: bool
     outputs: dict[str, dict]     # each step's outputs by step name, for later steps
+    failed_step: str | None      # set for `on-failure` steps
     log: StepLog                 # streamed to the UI and kept in the run log
 ```
 
@@ -229,9 +233,11 @@ Three rules every step follows, the same ones `release` follows today:
    (`importlib.metadata`, in the stdlib). `uses = "acme/sbom"` then names it. This is for
    steps that are shared between repositories.
 
-3. **A built-in step** shipped with hermes, under `hermes/…`. The list starts small:
-   `changelog-file`, `push-tag`, `github-release` (uses `gh` if it's installed). New built-ins
-   are added only once several repositories need the same thing.
+3. **An optional built-in step** shipped with hermes, used with `uses = "hermes/…"`. The list
+   starts small: `changelog-file`, `push-tag`, `github-release` (uses `gh` if it's installed).
+   `push-tag` and `github-release` mark themselves `irreversible`. New built-ins are added only
+   once several repositories need the same thing. (These are opt-in; the default steps in the
+   stage table are always there.)
 
 With no `.hermes/pipeline.toml`, the pipeline is exactly today's `release --apply`:
 preflight → plan → tag. Nothing changes for current users.
@@ -255,16 +261,16 @@ The keys don't depend on the file format, which is still open (TOML needs Python
 | Key | Required | Meaning |
 |---|---|---|
 | `name` | yes | unique; used by `before`/`after`, `--rerun` and `{steps.<step>.<key>}` |
-| `stage` | yes | one of the stages above |
+| `stage` | yes, except when configuring a default step | one of the stages above |
 | `run` | `run` or `uses` | a shell command |
-| `uses` | `run` or `uses` | a built-in `hermes/<name>` or a package step `<owner>/<name>` |
+| `uses` | `run` or `uses` | an optional built-in `hermes/<name>` or a package step `<owner>/<name>`; neither, to configure a default step |
 | `with` | no | settings for a `uses` step; for example `hermes/push-tag` takes `remote` and `branch` (also push the branch, so a `prepare` commit reaches the remote) |
 | `before` / `after` | no | another step's name, in the same stage |
 | `when` | no | when the step applies; for now only `component = [...]` |
 | `preview` | no | the dry-run command; without it the preview only shows `run` |
-| `irreversible` | no | can't be undone; the first one is the point of no return |
+| `irreversible` | no | can't be undone; the first one is the point of no return (`push-tag` and `github-release` set it themselves) |
 | `always` | no | run on every retry, even after it passed |
-| `enabled` | no | default `true`; `check-tree`, `plan` and `tag` can't be switched off |
+| `enabled` | no | default `true`; of the default steps only `check-identity` can be switched off |
 | `timeout` | no | overrides the default |
 
 **Placeholders** in `run`, `preview` and `with`: `{component}`, `{version}`, `{tag}`, `{head}`,
@@ -275,8 +281,8 @@ above.
 ### Failure
 
 - A failing step stops the run. Steps in `on-failure`, and then `finally`, still run.
-- Completed steps are **undone in reverse order**, but only back to the last step marked
-  `irreversible`. Example: if the tests in `verify` fail, the `prepare` commit is reset. If the
+- Completed steps are **undone in reverse order**, stopping at the most recent passed step
+  marked `irreversible`. Example: if the tests in `verify` fail, the `prepare` commit is reset. If the
   GitHub Release in `publish` fails after the tag was pushed, nothing is undone. The run says
   that clearly and offers **Retry**, which carries on from the failed step (see "Passed steps
   don't run again").
@@ -310,11 +316,13 @@ time, and release the wrong commit.
 - the user asks for it: `hermes run <c> --rerun <step>` (or a **Run again** link next to the
   step in the UI); `--rerun all` starts a fresh attempt
 
-**Exception: the built-in `preflight` checks always run.** They read the current state of the
-working tree, which can change without a new commit (a dirty tree, a lost identity). They have
-no side effects and take milliseconds, so running them again costs nothing and keeps ADR 0003
-true. A repository's own `preflight` steps follow the normal rule unless they set
-`always = true`.
+**Exceptions: steps that always run.**
+- The default `preflight` checks. They read the current state of the working tree, which can
+  change without a new commit (a dirty tree, a lost identity). They have no side effects and
+  take milliseconds, so running them again costs nothing and keeps ADR 0003 true.
+- Every `on-failure` and `finally` step. They belong to the run (alert, clean up), not to the
+  release.
+- A repository's step with `always = true`. Other `preflight` steps follow the normal rule.
 
 **Where it's recorded.** In the run log, `.git/hermes/runs/<id>.json`: per step, its status,
 the commits before and after, the config hash and its outputs (so later steps still get
@@ -330,7 +338,8 @@ one at a time, in name order (later, in dependency order if a repo declares one)
 its own preview, its own point of no return, its own log and its own Retry. The dashboard
 shows one row of progress per component.
 
-- A failure stops only that component by default. `--keep-going=false` stops the rest.
+- On the command line it's `hermes run --all` (a dry run) and `hermes run --all --apply`.
+- A failure stops only that component by default. `--stop-on-failure` stops the rest.
 - Clicking **Release all** again after a failure is safe. Components already released are
   "already released" (ADR 0007), and in a component that failed halfway, the steps that
   passed don't run again (see above). Only what's left runs.
@@ -381,8 +390,9 @@ items 2, 3, 4, 6, 7 and 8; items 1 and 5 are open questions in the ADR index.
    raise `requires-python` to `>=3.11` (and the CI job that tests 3.10). The alternative is
    JSON config, which is harder to write by hand and can't hold comments.
 2. **Stage list and order** as a public contract (the table above).
-3. **Undo up to the last irreversible step**, and retry from a failed stage.
-4. **Which built-in steps can't be switched off** (`check-tree`, `plan`, `tag`).
+3. **Undo up to the last irreversible step**, and retry from the failed step.
+4. **Which default steps can't be switched off** (`check-shallow`, `check-tree`, `plan`,
+   `tag`).
 5. **A `prepare` step that commits moves HEAD.** The tag then goes on the new commit, and the
    plan is checked again, so the release commit itself doesn't change the version.
 6. **Where run state lives** (`.git/hermes/`), and the single-run lock.
@@ -396,7 +406,7 @@ items 2, 3, 4, 6, 7 and 8; items 1 and 5 are open questions in the ADR index.
   no return. Each component can be retried on its own, which is simpler.
 - 2026-12-07: **Steps that passed don't run again** on the same tag and commit. Details are in
   "Passed steps don't run again".
-- 2026-12-07: **The built-in `preflight` checks run on every run and every retry**, as an
+- 2026-12-07: **The default `preflight` checks run on every run and every retry**, as an
   exception to the rule above: clean tree, full history, committer identity. They read state
   that can change without a new commit, have no side effects and cost milliseconds; skipping
   them could tag a dirty tree (ADR 0003). Accepted for now; can be revisited if a check

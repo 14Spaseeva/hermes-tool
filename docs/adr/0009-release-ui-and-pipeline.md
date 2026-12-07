@@ -18,18 +18,25 @@ is in [docs/examples/pipeline.toml](../examples/pipeline.toml).
   `on-failure` (only after a failure) and `finally` (always). The order is a public contract.
 - **Steps can be added at any stage**, in the order listed, or next to another step with
   `before:`/`after:`. A step is a shell command in the repository's `.hermes/pipeline.toml`, a
-  Python step found through the `hermes.steps` entry point, or a built-in. With no config, the
-  pipeline is exactly today's `release --apply`.
+  Python step found through the `hermes.steps` entry point, or an optional built-in
+  (`uses = "hermes/<name>"`, such as `push-tag`). With no config, the pipeline is exactly
+  today's `release --apply`.
+- **Default steps** are always in the pipeline without being listed: `check-shallow`,
+  `check-tree`, `check-identity` (`preflight`), `plan` (`plan`) and `tag` (`tag`). A `[[step]]`
+  with a default step's name and no `run`/`uses` configures it (`enabled`, `timeout`); its
+  `stage` can be left out. `check-shallow`, `check-tree`, `plan` and `tag` can't be switched
+  off: the rules depend on them, and the git layer refuses a shallow clone anyway (pitfall 10).
 - **The config keys** (the file format itself is still open, see Consequences):
   - top level: `schema` (the config's format version, starting at `1`, so hermes can refuse or
     migrate a config it doesn't understand), `[defaults]` (`shell`, `timeout`, applied to every
     command step) and a list of `[[step]]` tables
-  - each step: `name`, `stage`, and one of `run` (a shell command) or `uses` (a built-in
+  - each step: `name`, `stage` (except when configuring a default step), and one of `run` (a shell command) or `uses` (a built-in
     `hermes/<name>` or a package step `<owner>/<name>`) with its settings in `with`; optional
     `before`/`after` (another step's name, in the same stage), `when` (for now only
     `component = [...]`), `preview` (the dry-run command; without it the preview only shows
-    `run`), `irreversible`, `always` (run on every retry), `enabled` (default `true`) and
-    `timeout` (overrides the default)
+    `run`), `irreversible` (optional built-ins that can't be undone, such as `push-tag` and
+    `github-release`, set it themselves), `always` (run on every retry), `enabled` (default
+    `true`) and `timeout` (overrides the default)
   - placeholders in `run`, `preview` and `with`: `{component}`, `{version}`, `{tag}`, `{head}`,
     `{steps.<step>.<key>}` (an output of an earlier step) and, in `on-failure` steps only,
     `{failed_step}`
@@ -38,23 +45,27 @@ is in [docs/examples/pipeline.toml](../examples/pipeline.toml).
     `key=value` lines to `$HERMES_OUTPUT`
   - built-in steps take their own `with` settings; for example `hermes/push-tag` takes
     `remote` and `branch` (also push the branch, so a `prepare` commit reaches the remote)
-- **The built-in `tag` step calls `app.release`**, so ADRs 0002–0008 hold on every path. The
-  built-ins `check-tree`, `plan` and `tag` can't be switched off.
+- **The default `tag` step calls `app.release`**, so ADRs 0002–0008 hold on every path.
 - **Every step has a preview** (dry run, no side effects, fails if the real run would) **and is
   safe to run again.** One click runs the preview first and starts the release only if every
   step can be done.
 - **Steps that passed don't run again** for the same component, tag and base commit (HEAD's
   full hash when the run started). A run continues an earlier one when HEAD is that base commit
   or the commit the last passed step left, so a `prepare` commit isn't made twice. A step runs
-  again if its config changed, it was undone, or the user asks (`--rerun <step>`).
-- **The built-in `preflight` checks run every time**, as an exception: clean tree, full
-  history, committer identity. They read state that changes without a new commit and have no
-  side effects; skipping them could tag a dirty tree (ADR 0003).
-- **On failure**, passed steps are undone in reverse order back to the last step marked
-  `irreversible` (for example a pushed tag). The preview shows that step as the point of no
-  return.
+  again if its config changed, it was undone, or the user asks (`--rerun <step>`;
+  `--rerun all` starts a fresh attempt). A retry carries on from the failed step.
+- **Exceptions that run every time:** the default `preflight` checks (clean tree, full
+  history, committer identity), because they read state that changes without a new commit,
+  have no side effects, and skipping them could tag a dirty tree (ADR 0003); every
+  `on-failure` and `finally` step, because they belong to the run, not to the release; and a
+  repository's step with `always = true`.
+- **On failure**, passed steps are undone in reverse order, stopping at the most recent
+  passed step marked `irreversible` (for example a pushed tag). The preview marks the *first*
+  irreversible step as the point of no return.
+- **The CLI:** `hermes run <c>` is a dry run that prints the preview; `--apply` runs it, like
+  `release`. `hermes run --all [--apply]` is "Release all".
 - **"Release all" is one run per component**, each with its own preview, point of no return
-  and retry.
+  and retry. A failure stops only that component unless `--stop-on-failure` is given.
 - **Run records stay local** in `.git/hermes/`: run logs, passed-step records, and a lock so
   only one run per repository happens at a time. They aren't shared between machines; a run
   elsewhere repeats the steps, which is safe because every step can run again.
@@ -97,3 +108,6 @@ is in [docs/examples/pipeline.toml](../examples/pipeline.toml).
 ## History
 - 2026-12-07: proposed.
 - 2026-12-07: config keys added, from the example in `docs/examples/pipeline.toml`.
+- 2026-12-07: aligned with proposal 0001: default vs optional built-in steps, `check-shallow`
+  can't be switched off, the point of no return is the first irreversible step,
+  `on-failure`/`finally` always run, the `hermes run` CLI.
