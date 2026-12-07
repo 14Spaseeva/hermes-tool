@@ -168,6 +168,8 @@ README (install, run, test), `AI-USAGE.md` with the running log, export transcri
 PyPI registry).
 
 ### S6–S10. Release UI and pipeline (after the time box)
+
+Tracked in [issue #2](https://github.com/14Spaseeva/hermes-tool/issues/2).
 The slices, scope and definitions of done are in the delivery plan of
 [proposal 0001](proposals/0001-release-ui.md) (ADR 0009). Started 2026-12-07 with S6, test
 first. S6 is done: `hermes status [--json]` (`tests/acceptance/test_status.py`) and `--json`

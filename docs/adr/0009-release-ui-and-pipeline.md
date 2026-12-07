@@ -160,3 +160,4 @@ Added to the Decision:
 - 2026-12-07: accepted.
 - 2026-12-07: proposal 1 added (S8: default-step timeout, version check at tag, steps with nothing to undo, placeholder syntax).
 - 2026-12-07: proposal 1 accepted.
+- 2026-12-07: verification and completion tracked in [issue #2](https://github.com/14Spaseeva/hermes-tool/issues/2).
