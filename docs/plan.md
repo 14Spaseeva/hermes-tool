@@ -178,7 +178,10 @@ S7a, the pipeline engine in `hermes/pipeline/` (`tests/unit/test_pipeline.py`,
 `tests/git/test_pipeline_git.py`), are done. S8, command steps from `.hermes/pipeline.toml` (ADR 0010: TOML, Python 3.11+), is
 done (`tests/unit/test_config.py`, `tests/acceptance/test_pipeline_config.py`). S9, `hermes ui` (`tests/acceptance/test_ui.py`), and the S9b start script for staging on
 Render (`scripts/staging.sh`, `tests/acceptance/test_staging.py`, smoke-tested in CI's image
-job) are done; the Render service itself is set up by hand. Next: S10, `uses` built-ins.
+job) are done; the Render service itself is set up by hand. S10, the optional built-ins `changelog-file`, `push-tag` and `github-release` and steps from
+installed packages, is done (`tests/acceptance/test_builtin_steps.py`); the example config,
+which is also the user's `fixture-pipeline` config, previews. Next: "Release all", live
+output inside a step, and the open ADR questions (staging access, real-repository staging).
 
 ## "Git pitfalls" section for AGENTS.md (S0)
 

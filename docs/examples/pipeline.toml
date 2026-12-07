@@ -5,8 +5,8 @@
 # .hermes/pipeline.toml; the scripts/release/*.sh it calls belong to that repository and are
 # not part of hermes.
 #
-# hermes reads `run` steps today (S8). `uses` steps (optional built-ins and package steps)
-# arrive in S10; until then hermes refuses a config that has one.
+# Every key here works: `run` steps (S8), optional built-ins `hermes/...` and package steps
+# (S10). `github-release` needs the `gh` CLI, logged in; without it the preview fails.
 #
 # Default steps run without being listed here:
 #   preflight  check-shallow, check-tree, check-identity   (run on every run and every retry)

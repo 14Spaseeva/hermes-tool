@@ -252,3 +252,36 @@ class SubprocessGit:
         # Windows limits a command line to about 32K characters.
         # `commit` is the hash that was checked, not "HEAD", which could have moved since.
         self._git("tag", "--annotate", "--cleanup=verbatim", "--file=-", name, commit, stdin=message)
+
+    # For the optional built-in steps (S10): commit a file, undo that commit, push.
+
+    def commit_paths(self, paths: list[str], message: str) -> str:
+        """Commit exactly `paths` (new or changed) with `message`; returns the new HEAD."""
+        self._git("add", "--", *paths)
+        # The message on stdin, kept verbatim like the tag's (Markdown headings start with '#').
+        self._git("commit", "--quiet", "--cleanup=verbatim", "--file=-", "--", *paths, stdin=message)
+        return self.head()
+
+    def reset_keep(self, commit: str) -> None:
+        """Move HEAD (and the branch) back to `commit`; refuses rather than lose local changes."""
+        self._git("reset", "--quiet", "--keep", commit)
+
+    def parent(self, commit: str) -> str:
+        return self._git("rev-parse", f"{commit}^").strip()
+
+    def remote_url(self, remote: str) -> str | None:
+        try:
+            return self._git("remote", "get-url", remote).strip()
+        except GitError:
+            return None
+
+    def current_branch(self) -> str | None:
+        """The branch HEAD is on, or None when detached (normal in CI; pitfall 11)."""
+        try:
+            return self._git("symbolic-ref", "--quiet", "--short", "HEAD").strip() or None
+        except GitError:
+            return None
+
+    def push(self, remote: str, refspecs: list[str]) -> None:
+        # --atomic: the tag and the branch arrive together or not at all.
+        self._git("push", "--quiet", "--atomic", remote, *refspecs)

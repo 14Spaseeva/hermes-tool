@@ -50,6 +50,22 @@ run = "true"
         self.assertEqual((deploy.irreversible, deploy.always, deploy.timeout), (True, True, 1200.0))
         self.assertEqual(found.steps[1].timeout, 120.0)  # the default
 
+    def test_a_uses_step(self):
+        found = config('''
+[[step]]
+name = "push"
+stage = "publish"
+uses = "hermes/push-tag"
+with = { remote = "origin", branch = true, depth = 3 }
+''')
+        [step] = found.steps
+        self.assertEqual((step.uses, step.run), ("hermes/push-tag", None))
+        self.assertEqual(step.settings, {"remote": "origin", "branch": True, "depth": 3})
+
+    def test_a_switched_off_uses_step_is_left_out(self):
+        found = config('[[step]]\nname = "s"\nstage = "publish"\nuses = "acme/sbom"\nenabled = false\n')
+        self.assertEqual(found.steps, [])
+
     def test_no_steps_is_fine(self):
         self.assertEqual(config("").steps, [])
 
@@ -138,9 +154,19 @@ class Invalid(unittest.TestCase):
             with self.subTest(word):
                 self.assertRefused("schema = 1\n" + body, word)
 
-    def test_uses_steps_are_not_available_yet(self):
-        self.assertRefused('schema = 1\n[[step]]\nname = "p"\nstage = "publish"\nuses = "hermes/push-tag"',
-                           "hermes/push-tag", "not available")
+    def test_uses_and_with(self):
+        base = 'schema = 1\n[[step]]\nname = "p"\nstage = "publish"\n'
+        cases = {
+            "only goes with `uses`": 'run = "x"\nwith = { a = "b" }',
+            "`with` must be a table": 'uses = "hermes/push-tag"\nwith = "origin"',
+            "<owner>/<name>": 'uses = "push-tag"',
+            "`preview` only goes with `run`": 'uses = "hermes/push-tag"\npreview = "x"',
+            "versoin": 'uses = "hermes/push-tag"\nwith = { remote = "{versoin}" }',
+            "with.remote": 'uses = "hermes/push-tag"\nwith = { remote = [1] }',
+        }
+        for words, body in cases.items():
+            with self.subTest(words):
+                self.assertRefused(base + body, words)
 
     def test_default_steps_the_rules_depend_on_cant_be_switched_off(self):
         for name in ("check-shallow", "check-tree", "plan", "tag"):

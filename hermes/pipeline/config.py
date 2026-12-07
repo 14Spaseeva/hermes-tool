@@ -43,7 +43,9 @@ _VALUES = {"component", "version", "tag", "head"}
 class StepSpec:
     name: str
     stage: Stage
-    run: str
+    run: str | None = None  # a shell command, or
+    uses: str | None = None  # a built-in `hermes/<name>` or a package step `<owner>/<name>`
+    settings: dict = field(default_factory=dict)  # `with`: strings, numbers, true/false
     preview: str | None = None
     before: str | None = None
     after: str | None = None
@@ -109,24 +111,32 @@ def load_config(text: str) -> PipelineConfig:
         for anchor in (spec.before, spec.after):
             if anchor is not None and anchor not in names:
                 raise ConfigError(f"step {spec.name!r}: no step named {anchor!r}")
-        for command in (spec.run, spec.preview):
-            if command is not None:
-                _check_placeholders(command, spec, names)
+        texts = [spec.run, spec.preview] + [v for v in spec.settings.values() if isinstance(v, str)]
+        for text in texts:
+            if text is not None:
+                _check_placeholders(text, spec, names)
     return config
 
 
 def _step(raw: dict, name: str, where: str, default_timeout: float) -> StepSpec:
     _known(raw, _STEP_KEYS, where)
-    if "uses" in raw:
+    uses = _text(raw, "uses", where)
+    settings: dict = {}
+    if uses is not None:
         if "run" in raw:
             raise ConfigError(f"{where}: give `run` or `uses`, not both")
-        # Optional built-ins and package steps come in a later slice (S10 of proposal 0001).
-        raise ConfigError(f"{where}: `uses = {raw['uses']!r}` is not available yet; use `run`")
-    if "with" in raw:
-        raise ConfigError(f"{where}: `with` only goes with `uses`")
-    run = _text(raw, "run", where)
-    if not run:
-        raise ConfigError(f"{where}: `run` is required (a shell command)")
+        if "preview" in raw:
+            raise ConfigError(f"{where}: `preview` only goes with `run`; a `uses` step previews itself")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", uses):
+            raise ConfigError(f"{where}: `uses` names a step as <owner>/<name>, such as hermes/push-tag")
+        settings = _settings(raw.get("with", {}), where)
+        run = None
+    else:
+        if "with" in raw:
+            raise ConfigError(f"{where}: `with` only goes with `uses`")
+        run = _text(raw, "run", where)
+        if not run:
+            raise ConfigError(f"{where}: `run` is required (a shell command)")
     stage = _stage(raw, where)
     if stage is None:
         raise ConfigError(f"{where}: `stage` is required")
@@ -136,6 +146,8 @@ def _step(raw: dict, name: str, where: str, default_timeout: float) -> StepSpec:
         name=name,
         stage=stage,
         run=run,
+        uses=uses,
+        settings=settings,
         preview=_text(raw, "preview", where),
         before=_text(raw, "before", where),
         after=_text(raw, "after", where),
@@ -179,6 +191,15 @@ def _check_placeholders(command: str, spec: StepSpec, names: set[str]) -> None:
             f"step {spec.name!r}: unknown placeholder {{{found}}} (known: {{component}}, {{version}}, "
             "{tag}, {head}, {steps.<step>.<key>}, {failed_step})"
         )
+
+
+def _settings(value: object, where: str) -> dict:
+    if not isinstance(value, dict):
+        raise ConfigError(f"{where}: `with` must be a table, such as {{ remote = \"origin\" }}")
+    for key, item in value.items():
+        if not isinstance(item, (str, bool, int, float)):
+            raise ConfigError(f"{where}: `with.{key}` must be a string, a number or true/false")
+    return dict(value)
 
 
 def parse_timeout(value: object) -> float:

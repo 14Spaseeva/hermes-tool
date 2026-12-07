@@ -118,7 +118,8 @@ run = 'echo "{steps.env.url} {component} {tag}" > "$OUT/use"'
 [[step]]
 name = "where"
 stage = "verify"
-run = 'pwd > "$OUT/where"'
+# `pwd -W` is Git Bash's Windows form (C:/...); plain `pwd` there prints /c/...
+run = '(pwd -W 2>/dev/null || pwd) > "$OUT/where"'
 """)
         run_cli(self.repo / "components" / "core", "run", "core", env={"OUT": str(self.out)})
         self.assertFalse((self.out / "where").exists(), "a dry run doesn't run `run`")

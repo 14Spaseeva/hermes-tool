@@ -239,6 +239,21 @@ Three rules every step follows, the same ones `release` follows today:
    once several repositories need the same thing. (These are opt-in; the default steps in the
    stage table are always there.)
 
+The built-ins' settings (`with`), as built in S10:
+
+| Step | Settings | What it does |
+|---|---|---|
+| `hermes/changelog-file` | `path` (default `components/{component}/CHANGELOG.md`, inside the repository), `commit` (default `true`), `message` (default `chore(release): {tag}`) | puts the release's section at the top of the file and commits only that file; running it again adds nothing; on a failure before the point of no return it undoes its own commit (`git reset --keep`) |
+| `hermes/push-tag` | `remote` (default `origin`), `branch` (default `false`: also push the current branch, refused on a detached HEAD) | one atomic push of the tag (and the branch); irreversible; the preview checks the remote exists and pushes nothing |
+| `hermes/github-release` | `title` (default `{tag}`), `notes` (`changelog`, or the text itself), `draft`, `repo` | `gh release create <tag> --verify-tag`, unless the release exists; irreversible; the preview checks `gh` is installed and calls nothing |
+
+A **package step** is an entry point in the group `hermes.steps` whose name is the `uses`
+value (`acme/sbom = acme_sbom:make`). hermes calls it with the step's `StepSpec` (name, stage,
+`before`/`after`, `irreversible`, `always`, `settings` from `with`) and expects a `BaseStep`
+with the same name back; `when` is applied by hermes. A switched-off package step
+(`enabled = false`) needs no package. Unknown settings, built-ins or packages are config
+errors (exit 2).
+
 With no `.hermes/pipeline.toml`, the pipeline is exactly today's `release --apply`:
 preflight → plan → tag. Nothing changes for current users.
 
