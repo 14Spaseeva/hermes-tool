@@ -557,3 +557,18 @@ class Events(unittest.TestCase):
 
         report = run_pipeline(steps([], ("a", P), ("t", T)), ctx(), apply=True, on_step=boom)
         self.assertEqual(report.outcome, "passed")
+
+
+class PreviewEvents(unittest.TestCase):
+    """A dry run in the UI streams the preview like a run (on_step also when apply=False)."""
+
+    def test_each_previewed_step_is_reported(self):
+        events = []
+        run_pipeline(
+            steps([], ("a", P), ("w", V, {"only_for": ("web",)}), ("b", T, {"fail_preview": True}), ("c", PU)),
+            ctx(), apply=False,
+            on_step=lambda record: events.append((record.name, record.status)),
+        )
+        self.assertEqual(events, [
+            ("a", "running"), ("a", "passed"), ("w", "not_applicable"), ("b", "running"), ("b", "failed"),
+        ])

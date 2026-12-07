@@ -55,6 +55,7 @@
   .s-running { color: var(--accent); }
   .s-not_run, .s-not_applicable { color: var(--muted); }
   .result { margin-top: .75rem; font-weight: 600; }
+  label.dry { display: inline-flex; gap: .35rem; align-items: center; color: var(--muted); cursor: pointer; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -62,6 +63,8 @@
 <header>
   <h1>hermes</h1>
   <span class="facts" id="facts">loading…</span>
+  <label class="dry" title="Run every step in preview mode: nothing is written, tagged or pushed">
+    <input type="checkbox" id="dry-run" checked> Dry run</label>
   <span id="all-slot"></span>
   <nav>
     <button id="tab-dashboard" aria-pressed="true">Components</button>
@@ -197,15 +200,24 @@ async function loadStatus() {
   $("components").replaceChildren(...rows);
   const ready = status.components.filter((c) => c.next).length;
   const all = releaseButton(null, `Release all (${ready})`);
-  all.onclick = () => previewAll(true);
   if (!ready) { all.disabled = true; all.title = "nothing to release"; }
   $("all-slot").replaceChildren(ready ? el("button", { onclick: () => previewAll(false) }, "Preview all") : "", " ", all);
   $("warnings").replaceChildren(...status.warnings.flatMap((w) => [el("div", {}, "⚠ ", ...linked(w))]));
 }
 
+// "Dry run" (on by default) runs every step in preview mode, live, and changes nothing; it is
+// allowed whatever blocks a real release, and shows where that release would stop.
+const dryRun = () => $("dry-run").checked;
+
 function releaseButton(component, label) {
-  const why = blocker();
-  const button = el("button", { class: "primary", onclick: () => release(component) }, label);
+  const dry = dryRun();
+  const why = dry ? (busy ? "a release is running" : null) : blocker();
+  const body = component ? { component } : { all: true };
+  const button = el("button", {
+    class: dry ? "" : "primary",
+    onclick: () => (dry ? start("/api/runs", { ...body, dry_run: true }, component ?? "all", true)
+                        : component ? release(component) : previewAll(true)),
+  }, dry ? label.replace(/^Release/, "Dry run") : label);
   if (why) { button.disabled = true; button.title = why; }
   return button;
 }
@@ -238,7 +250,7 @@ async function preview(component, thenRelease = false) {
   $("preview-result").replaceChildren(...linked(result.message));
   const ok = result.outcome === "would_create";
   const button = releaseButton(component, result.tag ? `Release ${result.tag}` : "Release");
-  if (!ok) { button.disabled = true; button.title = result.message; }
+  if (!ok && !dryRun()) { button.disabled = true; button.title = result.message; }
   button.id = "preview-release";
   $("preview-release").replaceWith(button);
   if (thenRelease && ok && !button.disabled) return start("/api/runs", { component }, component);
@@ -273,14 +285,14 @@ async function previewAll(thenRelease) {
   $("preview-result").textContent = result.message;
   const ok = result.outcome === "passed" && result.runs.some((r) => r.outcome === "would_create");
   const button = releaseButton(null, "Release all");
-  button.onclick = () => start("/api/runs", { all: true }, "all");
-  if (!ok) { button.disabled = true; button.title = result.message; }
+  if (!dryRun()) button.onclick = () => start("/api/runs", { all: true }, "all");
+  if (!ok && !dryRun()) { button.disabled = true; button.title = result.message; }
   button.id = "preview-release";
   $("preview-release").replaceWith(button);
   if (thenRelease && ok && !button.disabled) return start("/api/runs", { all: true }, "all");
 }
 
-async function start(path, body, component) {
+async function start(path, body, component, dry = false) {
   let run;
   try {
     run = await api("POST", path, body);
@@ -289,15 +301,15 @@ async function start(path, body, component) {
     return;
   }
   $("preview").hidden = true;
-  follow(run.id, component);
+  follow(run.id, component, dry);
 }
 
-function follow(id, component) {
+function follow(id, component, dry = false) {
   busy = true;
   loadStatus();
   $("run").hidden = false;
   $("run-retry").hidden = true;
-  $("run-title").textContent = `Release ${component === "all" ? "all components" : component} · run ${id}`;
+  $("run-title").textContent = `${dry ? "Dry run" : "Release"} ${component === "all" ? "all components" : component} · run ${id}`;
   $("run-steps").replaceChildren();
   $("run-result").textContent = "running…";
   const rows = new Map();
@@ -323,8 +335,8 @@ function follow(id, component) {
       ...result.warnings.map((w) => el("div", { class: "muted" }, `⚠ ${w}`)));
     if (result.outcome === "failed") {
       $("run-retry").hidden = false;
-      $("run-retry").disabled = Boolean(status && status.read_only);
-      $("run-retry").onclick = () => start(`/api/runs/${encodeURIComponent(id)}/retry`, {}, component);
+      $("run-retry").disabled = Boolean(status && status.read_only && !dry);
+      $("run-retry").onclick = () => start(`/api/runs/${encodeURIComponent(id)}/retry`, {}, component, dry);
     }
     loadStatus();
   });
@@ -354,6 +366,8 @@ function show(tab) {
   if (tab === "history") loadHistory();
 }
 
+$("dry-run").checked = localStorage.getItem("hermes.dryRun") !== "false";
+$("dry-run").onchange = () => { localStorage.setItem("hermes.dryRun", String(dryRun())); loadStatus(); };
 $("tab-dashboard").onclick = () => show("dashboard");
 $("tab-history").onclick = () => show("history");
 $("preview-close").onclick = () => { $("preview").hidden = true; };

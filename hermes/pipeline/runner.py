@@ -43,14 +43,14 @@ def run_pipeline(
     rerun: frozenset[str] | _AllSteps = frozenset(),
     on_step: Callable[[StepRecord], None] | None = None,
 ) -> RunReport:
-    """`on_step` (apply only) is called with a step's record as it starts and as it ends, so a
-    UI can show the run live."""
+    """`on_step` is called with a step's record as it starts and as it ends, so a UI can show
+    the run (or a dry run: the preview) live."""
     ordered = order_steps(steps)
     main = [s for s in ordered if s.stage in MAIN_STAGES]
     ctx.dry_run = not apply
     point = next((s.name for s in main if s.irreversible and _applies_or_true(s, ctx)), None)
     if not apply:
-        return _preview(main, ctx, point)
+        return _preview(main, ctx, point, on_step)
     return _Run(ordered, ctx, records, rerun, point, on_step).execute()
 
 
@@ -61,25 +61,39 @@ def _applies_or_true(step: BaseStep, ctx: RunContext) -> bool:
         return True
 
 
-def _preview(main: list[BaseStep], ctx: RunContext, point: str | None) -> RunReport:
+def _preview(main: list[BaseStep], ctx: RunContext, point: str | None, on_step=None) -> RunReport:
     report = RunReport("passed", [StepRecord(s.name, s.stage, "not_run") for s in main],
                        point_of_no_return=point)
+
+    def emit(record: StepRecord) -> None:
+        if on_step is not None:
+            try:
+                on_step(record)
+            except Exception:  # a display problem must never change the result
+                pass
+
     for record, step in zip(report.steps, main):
         try:
             if not step.applies(ctx):
                 record.status = "not_applicable"
+                emit(record)
                 continue
+            record.status = "running"
+            emit(record)
             result = step.preview(ctx)
         except Stop as stop:
             record.status, record.summary, record.warnings = "stopped", str(stop), stop.warnings
             report.outcome, report.message, report.details = stop.outcome, str(stop), stop.details
+            emit(record)
             break
         except Exception as error:  # a step may fail in any way; report it, don't crash
             record.status, record.summary = "failed", str(error)
             report.outcome, report.failed_step, report.error = "failed", step.name, error
+            emit(record)
             break
         record.status, record.summary, record.warnings = "passed", result.summary, result.warnings
         ctx.outputs[step.name] = dict(result.outputs)
+        emit(record)
     return report
 
 

@@ -278,6 +278,38 @@ class OneClickRelease(_Ui):
         self.assertEqual(self.call("POST", "/api/runs/nope/retry")[0], 404)
 
 
+class DryRun(_Ui):
+    """The UI's "Dry run" switch: the whole pipeline in preview mode, streamed like a run."""
+
+    def test_a_dry_run_streams_every_step_and_changes_nothing(self):
+        self.start()
+        started, events, done = self.release(dry_run=True)
+        self.assertEqual((done["outcome"], done["tag"], done["dry_run"]), ("would_create", "core/v2.0.0", True))
+        self.assertIn(("step", {"stage": "tag", "name": "tag", "status": "running", "summary": ""}), events)
+        self.assertTrue(done["changelog"].startswith("## core 2.0.0\n"))
+        self.assertNotIn("core/v2.0.0", self.tags())
+        self.assertEqual(self.call("GET", "/api/runs")[1]["runs"], [])  # no run record
+
+    def test_a_dry_run_shows_where_a_release_would_fail(self):
+        self.use('[[step]]\nname = "gate"\nstage = "publish"\npreview = "exit 1"\nrun = "true"\n')
+        self.start()
+        _, events, done = self.release(dry_run=True)
+        self.assertEqual((done["outcome"], done["failed_step"]), ("failed", "gate"))
+        self.assertIn(("step", {"stage": "publish", "name": "gate", "status": "failed",
+                                "summary": "step gate failed (exit 1)"}), events)
+
+    def test_release_all_as_a_dry_run(self):
+        self.start()
+        _, events, done = self.release(component=None, all=True, dry_run=True)
+        self.assertEqual(done["message"], "would release 3 components; 1 has nothing to release")
+        self.assertEqual([e["component"] for k, e in events if k == "component"], ["agent", "cli", "core", "web"])
+        self.assertEqual(set(git(self.repo, "tag", "--points-at", "HEAD").split()), set())
+
+    def test_dry_run_must_be_true_or_false(self):
+        self.start()
+        self.assertEqual(self.call("POST", "/api/runs", {"component": "core", "dry_run": "yes"})[0], 400)
+
+
 class ReleaseAll(_Ui):
     """"Release all" (proposal 0001): one run per component, in name order, one stream."""
 
@@ -332,6 +364,11 @@ class ReadOnly(_Ui):
     """`--read-only`: previews only, for a server others can reach (staging, S9b)."""
 
     ARGS = ("--read-only",)
+
+    def test_dry_runs_work_on_a_read_only_server(self):
+        self.start()
+        _, _, done = self.release(dry_run=True)
+        self.assertEqual(done["outcome"], "would_create")
 
     def test_previews_work_and_releases_are_refused(self):
         self.start()

@@ -39,10 +39,11 @@ class ApiError(Exception):
 class LiveRun:
     """A run this server started: its events so far, so a reloaded page can catch up."""
 
-    def __init__(self, component: str):
+    def __init__(self, component: str, dry_run: bool = False):
         now = datetime.now(timezone.utc)
         self.id = f"{now:%Y%m%dT%H%M%S%fZ}-{secrets.token_hex(4)}"
         self.component = component
+        self.dry_run = dry_run
         self.events: list[tuple[str, dict]] = []
         self.result: dict | None = None
         self._changed = threading.Condition()
@@ -76,6 +77,7 @@ class LiveRun:
         return {
             "id": self.id,
             "component": self.component,
+            "dry_run": self.dry_run,
             "state": "done" if self.done else "running",
             "steps": list(steps.values()),
             "result": self.result,
@@ -149,8 +151,10 @@ class Ui:
         result["changelog"] = ctx.changelog
         return result
 
-    def start(self, component: object, rerun: object = None, *, all_components: bool = False) -> LiveRun:
-        if self.read_only:
+    def start(self, component: object, rerun: object = None, *, all_components: bool = False,
+              dry_run: bool = False) -> LiveRun:
+        # A dry run writes nothing, so a read-only server allows it.
+        if self.read_only and not dry_run:
             raise ApiError(HTTPStatus.FORBIDDEN, "this server is read-only (--read-only): previews only")
         if rerun is None:
             rerun = []
@@ -172,7 +176,7 @@ class Ui:
             unknown = sorted(set(rerun) - names - {"all"})
             if unknown:
                 raise ApiError(HTTPStatus.BAD_REQUEST, f"rerun: no step named {', '.join(unknown)}")
-            run = LiveRun(component)
+            run = LiveRun(component, dry_run)
             self.runs[run.id] = run
             self._active = run
         target = self._execute_all if all_components else self._execute
@@ -182,37 +186,40 @@ class Ui:
     def _execute_all(self, run: LiveRun, _steps, rerun: list[str]) -> None:
         try:
             runs = run_all(
-                self.git, apply=True, rerun=rerun,
+                self.git, apply=not run.dry_run, rerun=rerun,
                 on_start=lambda component: run.add("component", {"component": component}),
                 on_step=lambda component, record: run.add("step", {"component": component,
                                                                     **views.step_json(record)}),
             )
-            result = self._all_result(runs, apply=True)
+            result = self._all_result(runs, apply=not run.dry_run)
         except Exception as error:  # the run must always finish, or the page waits forever
             result = {"component": "all", "outcome": "failed", "runs": [],
                       "message": f"hermes failed: {error}", "warnings": []}
+        result["dry_run"] = run.dry_run
         run.finish(result)
 
     def _execute(self, run: LiveRun, steps, rerun: list[str]) -> None:
         try:
+            apply = not run.dry_run
             ctx = RunContext(component=run.component, head=self.git.head())
             report = run_pipeline(
-                steps, ctx, apply=True, records=self.records(),
+                steps, ctx, apply=apply, records=self.records() if apply else None,
                 rerun=ALL if "all" in rerun else frozenset(rerun),
                 on_step=lambda record: run.add("step", views.step_json(record)),
             )
-            result = self._result(run.component, report, ctx, apply=True)
+            result = self._result(run.component, report, ctx, apply=apply)
         except Exception as error:  # the run must always finish, or the page waits forever
             result = {"component": run.component, "outcome": "failed", "tag": None, "head": None,
                       "point_of_no_return": None, "failed_step": None, "steps": [],
                       "message": f"hermes failed: {error}", "warnings": [], "changelog": None}
+        result["dry_run"] = run.dry_run
         run.finish(result)
 
     def retry(self, run_id: str) -> LiveRun:
-        component = self.run(run_id).component
-        if component == "all":
-            return self.start(None, all_components=True)
-        return self.start(component)
+        earlier = self.run(run_id)
+        if earlier.component == "all":
+            return self.start(None, all_components=True, dry_run=earlier.dry_run)
+        return self.start(earlier.component, dry_run=earlier.dry_run)
 
     def run(self, run_id: str) -> LiveRun:
         run = self.runs.get(run_id)
@@ -291,7 +298,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.OK, ui.history())
         if route == ("POST", "runs"):
             body = self._body()
-            run = ui.start(body.get("component"), body.get("rerun"), all_components=self._all(body))
+            run = ui.start(body.get("component"), body.get("rerun"), all_components=self._all(body),
+                           dry_run=self._flag(body, "dry_run"))
             return self._json(HTTPStatus.ACCEPTED, {"id": run.id, "component": run.component})
         if len(route) == 3 and route[:2] == ("GET", "runs"):
             return self._json(HTTPStatus.OK, ui.run(route[2]).json())
@@ -301,6 +309,13 @@ class _Handler(BaseHTTPRequestHandler):
             run = ui.retry(route[2])
             return self._json(HTTPStatus.ACCEPTED, {"id": run.id, "component": run.component})
         raise ApiError(HTTPStatus.NOT_FOUND, f"no API {method} {path}")
+
+    @staticmethod
+    def _flag(body: dict, key: str) -> bool:
+        value = body.get(key, False)
+        if not isinstance(value, bool):
+            raise ApiError(HTTPStatus.BAD_REQUEST, f"`{key}` must be true or false")
+        return value
 
     @staticmethod
     def _all(body: dict) -> bool:
