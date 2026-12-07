@@ -14,3 +14,6 @@ The alternatives, and why they lost.
 
 ## Consequences
 What gets easier, what gets harder, and what to watch.
+
+## History
+- YYYY-MM-DD: proposed.

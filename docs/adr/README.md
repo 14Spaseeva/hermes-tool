@@ -9,6 +9,7 @@
 | [0005](0005-release-nothing-to-release.md) | `release` with nothing to release reports it and exits 0 | accepted |
 | [0006](0006-bump-after-prerelease.md) | A bump after a prerelease finalises it when it fits inside the prerelease's target | accepted |
 | [0007](0007-release-check-order.md) | `release` reports already released / nothing to release before checking the tree | accepted |
+| [0008](0008-changelog-after-prerelease.md) | The changelog of a release lists every change since the last final release | proposed |
 
 Open questions (decide when the code reaches them, not before):
 - none right now
