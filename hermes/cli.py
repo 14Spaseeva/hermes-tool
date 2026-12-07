@@ -34,7 +34,31 @@ def _warn_skipped(*plans: ReleasePlan) -> None:
             )
 
 
+def _print_json(value: dict) -> None:
+    print(json.dumps(value, indent=2))
+
+
+def _version(version: object | None) -> str | None:
+    return str(version) if version is not None else None
+
+
+def _component_json(status: app.ComponentStatus) -> dict:
+    plan = status.plan
+    return {
+        "component": status.name,
+        "current": str(plan.current) if status.released else None,
+        "next": _version(plan.next),
+        "commits": len(plan.commits),
+        "skipped": [{"hash": s.short_hash, "subject": s.subject} for s in plan.skipped],
+    }
+
+
 def _next_version(git: SubprocessGit, args: argparse.Namespace) -> int:
+    if args.json:
+        status = app.component_status(git, args.component)
+        _warn_skipped(status.plan)
+        _print_json(_component_json(status))
+        return EXIT_OK
     plan = app.plan(git, args.component)
     _warn_skipped(plan)
     print(plan.next if plan.next else "none")
@@ -44,18 +68,30 @@ def _next_version(git: SubprocessGit, args: argparse.Namespace) -> int:
 def _changelog(git: SubprocessGit, args: argparse.Namespace) -> int:
     plan = app.changelog_plan(git, args.component)
     _warn_skipped(plan)
+    markdown = render(args.component, plan) if plan.next is not None else None
     if plan.next is None:
         # Empty stdout lets a script test for "nothing to release" (ADR 0004).
         print(f"no release needed for {args.component}", file=sys.stderr)
-        return EXIT_OK
-    print(render(args.component, plan), end="")
+    if args.json:
+        _print_json({"component": args.component, "next": _version(plan.next), "markdown": markdown})
+    elif markdown is not None:
+        print(markdown, end="")
     return EXIT_OK
 
 
 def _release(git: SubprocessGit, args: argparse.Namespace) -> int:
     result = app.release(git, args.component, apply=args.apply)
     _warn_skipped(result.plan)
-    if result.outcome is app.Outcome.ALREADY_RELEASED:
+    if args.json:
+        _print_json(
+            {
+                "component": args.component,
+                "outcome": result.outcome.name.lower(),
+                "tag": result.tag,
+                "head": result.head,
+            }
+        )
+    elif result.outcome is app.Outcome.ALREADY_RELEASED:
         print(f"already released {result.tag} at HEAD ({result.head})")
     elif result.outcome is app.Outcome.NOTHING_TO_RELEASE:
         print(f"nothing to release for {args.component}")
@@ -70,7 +106,14 @@ def _status(git: SubprocessGit, args: argparse.Namespace) -> int:
     result = app.status(git)
     _warn_skipped(*(component.plan for component in result.components))
     if args.json:
-        print(json.dumps(_status_json(result), indent=2))
+        _print_json(
+            {
+                "head": result.head,
+                "dirty": result.dirty,
+                "identity": result.identity,
+                "components": [_component_json(c) for c in result.components],
+            }
+        )
         return EXIT_OK
     rows = [("component", "current", "next")] + [
         (
@@ -86,24 +129,6 @@ def _status(git: SubprocessGit, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _status_json(result: app.RepoStatus) -> dict:
-    return {
-        "head": result.head,
-        "dirty": result.dirty,
-        "identity": result.identity,
-        "components": [
-            {
-                "name": c.name,
-                "current": str(c.plan.current) if c.released else None,
-                "next": str(c.plan.next) if c.plan.next else None,
-                "commits": len(c.plan.commits),
-                "skipped": [{"hash": s.short_hash, "subject": s.subject} for s in c.plan.skipped],
-            }
-            for c in result.components
-        ],
-    }
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="hermes",
@@ -113,15 +138,18 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
     next_version = commands.add_parser("next-version", help="print the next version, or 'none'")
     next_version.add_argument("component")
+    next_version.add_argument("--json", action="store_true", help="print JSON")
     next_version.set_defaults(handler=_next_version)
     changelog = commands.add_parser("changelog", help="print the Markdown changelog for the next version")
     changelog.add_argument("component")
+    changelog.add_argument("--json", action="store_true", help="print JSON")
     changelog.set_defaults(handler=_changelog)
     release = commands.add_parser(
         "release", help="create the release tag on HEAD (dry run unless --apply)"
     )
     release.add_argument("component")
     release.add_argument("--apply", action="store_true", help="create the tag")
+    release.add_argument("--json", action="store_true", help="print JSON")
     release.set_defaults(handler=_release)
     status = commands.add_parser("status", help="list every component with its current and next version")
     status.add_argument("--json", action="store_true", help="print JSON instead of a table")

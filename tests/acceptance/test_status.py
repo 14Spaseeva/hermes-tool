@@ -30,7 +30,7 @@ class _Fixture(unittest.TestCase):
         return json.loads(result.stdout)
 
     def components(self) -> dict[str, dict]:
-        return {c["name"]: c for c in self.status_json()["components"]}
+        return {c["component"]: c for c in self.status_json()["components"]}
 
 
 class StatusOnBase(_Fixture):
@@ -58,21 +58,21 @@ class StatusOnBase(_Fixture):
         self.assertEqual(
             self.components(),
             {
-                "agent": {"name": "agent", "current": None, "next": "0.1.0", "commits": 1, "skipped": []},
-                "cli": {"name": "cli", "current": "2.0.1", "next": "3.0.0", "commits": 3, "skipped": []},
+                "agent": {"component": "agent", "current": None, "next": "0.1.0", "commits": 1, "skipped": []},
+                "cli": {"component": "cli", "current": "2.0.1", "next": "3.0.0", "commits": 3, "skipped": []},
                 "core": {
-                    "name": "core",
+                    "component": "core",
                     "current": "1.4.0",
                     "next": "2.0.0",
                     "commits": 3,
                     "skipped": [{"hash": "ac1e42b", "subject": "Update stuff"}],
                 },
-                "web": {"name": "web", "current": "1.1.0", "next": None, "commits": 2, "skipped": []},
+                "web": {"component": "web", "current": "1.1.0", "next": None, "commits": 2, "skipped": []},
             },
         )
 
     def test_json_components_are_sorted_by_name(self):
-        names = [c["name"] for c in self.status_json()["components"]]
+        names = [c["component"] for c in self.status_json()["components"]]
         self.assertEqual(names, ["agent", "cli", "core", "web"])
 
     def test_json_reports_a_clean_tree(self):

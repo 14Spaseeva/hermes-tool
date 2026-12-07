@@ -96,12 +96,15 @@ def plan(git: GitPort, component: str) -> ReleasePlan:
     return _plan(git, component, for_changelog=False)[0]
 
 
+def component_status(git: GitPort, component: str) -> ComponentStatus:
+    """The plan, and whether the component was released before (`next-version --json`)."""
+    release_plan, released = _plan(git, component, for_changelog=False)
+    return ComponentStatus(component, released, release_plan)
+
+
 def status(git: GitPort) -> RepoStatus:
     """Every component's plan, and the dirty tree, for a dashboard. Reads only (ADR 0009)."""
-    components = []
-    for name in sorted(git.components()):
-        release_plan, released = _plan(git, name, for_changelog=False)
-        components.append(ComponentStatus(name, released, release_plan))
+    components = [component_status(git, name) for name in sorted(git.components())]
     return RepoStatus(git.short(git.head()), git.dirty_paths(), git.has_identity(), components)
 
 

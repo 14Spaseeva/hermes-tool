@@ -170,8 +170,8 @@ PyPI registry).
 ### S6–S10. Release UI and pipeline (after the time box)
 The slices, scope and definitions of done are in the delivery plan of
 [proposal 0001](proposals/0001-release-ui.md) (ADR 0009). Started 2026-12-07 with S6, test
-first: `hermes status [--json]` (`tests/acceptance/test_status.py`). Still to do in S6:
-`--json` on `next-version`, `changelog` and `release`.
+first. S6 is done: `hermes status [--json]` (`tests/acceptance/test_status.py`) and `--json`
+on `next-version`, `changelog` and `release` (`tests/acceptance/test_json.py`). Next: S7.
 
 ## "Git pitfalls" section for AGENTS.md (S0)
 

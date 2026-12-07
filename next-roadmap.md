@@ -41,6 +41,6 @@ in the README, or left open after a review.
 - [ ] **`release --push`:** push the new tag. Today `release` only creates it locally.
 - [ ] **Create prereleases**, for example `release --pre rc`. Needs an ADR next to ADR 0006,
   which today only covers finalising a prerelease.
-- [ ] **`--json` output** for pipelines.
+- [x] **`--json` output** for pipelines, on every command (S6).
 - [x] **`hermes status`:** list every component with its current and next version
   (`--json` too). Slice S6 of [proposal 0001](docs/proposals/0001-release-ui.md).
