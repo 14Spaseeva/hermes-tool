@@ -2,7 +2,7 @@ import unittest
 
 from hermes.core.commits import RawCommit
 from hermes.core.semver import SemVer
-from hermes.core.versioning import TagRef, current_release, plan_release
+from hermes.core.versioning import TagRef, current_release, plan_release, releases
 
 
 class CurrentRelease(unittest.TestCase):
@@ -22,6 +22,17 @@ class CurrentRelease(unittest.TestCase):
                 TagRef("core/v1.2", "x"), TagRef("core/1.0.0", "x"), TagRef("core/v01.0.0", "x"),
                 TagRef("core/v1.1.0", "good")]
         self.assertEqual(current_release("core", tags), (SemVer(1, 1, 0), "good"))
+
+
+class Releases(unittest.TestCase):
+    def test_every_release_and_prerelease_of_the_component_only(self):
+        # The commit range excludes all of these, so a bad name here would hide commits.
+        tags = [TagRef("core/v2.0.0", "c1"), TagRef("core/v1.4.1", "c2"),
+                TagRef("core/v2.1.0-rc.1", "c3"), TagRef("core-utils/v1.0.0", "x"),
+                TagRef("core/vnext", "x")]
+        self.assertEqual(releases("core", tags), [
+            (SemVer(2, 0, 0), "c1"), (SemVer(1, 4, 1), "c2"), (SemVer.parse("2.1.0-rc.1"), "c3"),
+        ])
 
 
 class PlanRelease(unittest.TestCase):

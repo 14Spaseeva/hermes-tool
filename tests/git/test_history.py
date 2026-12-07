@@ -100,6 +100,27 @@ class Tags(_GitCase):
         repo.commit("fix: small", "components/core/a.txt")
         self.assertNext(repo, "core", "1.0.1")
 
+    def test_hotfix_merged_back_is_not_released_again(self):  # pitfall 5
+        # The hotfix is older than core/v2.0.0's commit, so it falls inside v2.0.0..HEAD;
+        # core/v1.0.1 being reachable is what says it has shipped.
+        repo = self.fresh()
+        repo.commit("chore: init", "components/core/a.txt")
+        repo.tag("core/v1.0.0")
+        repo.git("switch", "-q", "-c", "release/core-1.x")
+        repo.git("switch", "-q", "main")
+        repo.commit("feat!: big", "components/core/b.txt")
+        repo.tag("core/v2.0.0")
+        repo.git("switch", "-q", "release/core-1.x")
+        repo.commit("fix: cve", "components/core/a.txt")
+        repo.tag("core/v1.0.1")
+        repo.git("switch", "-q", "main")
+        repo.git("merge", "-q", "--no-ff", "release/core-1.x", "-m", "Merge release/core-1.x")
+        self.assertNext(repo, "core", "none")
+        repo.commit("fix: after merge", "components/core/b.txt")
+        self.assertNext(repo, "core", "2.0.1")
+        changelog = run_cli(repo.path, "changelog", "core")
+        self.assertNotIn("cve", changelog.stdout)
+
 
 class Paths(_GitCase):
     def test_component_prefix_does_not_leak(self):  # pitfall 4

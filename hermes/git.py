@@ -144,19 +144,22 @@ class SubprocessGit:
             tags.append(TagRef(name, target))
         return tags
 
-    def commits_since(self, component: str, since_commit: str | None) -> list[RawCommit]:
-        """Commits touching the component after `since_commit`, newest first."""
-        revision = f"{since_commit}..HEAD" if since_commit else "HEAD"
+    def unreleased_commits(self, component: str, released: list[str]) -> list[RawCommit]:
+        """Commits touching the component in HEAD but in none of `released`, newest first."""
+        # `HEAD ^a ^b ...` on stdin: a repo with many releases would overflow the Windows
+        # command line.
+        revisions = "".join(["HEAD\n", *(f"^{commit}\n" for commit in released)])
         out = self._git(
             "log",
             # Pitfall 5: keep side-branch commits; merge commits only add noise.
             "--full-history",
             "--no-merges",
             f"--format=%h{_FIELD}%B{_RECORD}",
-            revision,
+            "--stdin",
             "--",
             # Pitfall 4: git matches whole path components, so core-utils stays out.
             f"components/{component}/",
+            stdin=revisions,
         )
         commits = []
         for record in out.split(_RECORD):

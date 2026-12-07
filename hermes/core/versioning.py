@@ -33,17 +33,22 @@ class ReleasePlan:
     skipped: tuple[SkippedCommit, ...]
 
 
-def current_release(component: str, tags: Iterable[TagRef]) -> tuple[SemVer, str] | None:
-    """The highest `<component>/vX.Y.Z[-pre]` tag and its commit (ADR 0002), or None."""
+def releases(component: str, tags: Iterable[TagRef]) -> list[tuple[SemVer, str]]:
+    """Each `<component>/vX.Y.Z[-pre]` tag as (version, commit); other names are skipped."""
     prefix = f"{component}/v"
-    best: tuple[SemVer, str] | None = None
+    found = []
     for tag in tags:
         if not tag.name.startswith(prefix):
             continue
         version = SemVer.parse(tag.name[len(prefix):])
-        if version is not None and (best is None or version > best[0]):
-            best = (version, tag.commit)
-    return best
+        if version is not None:
+            found.append((version, tag.commit))
+    return found
+
+
+def current_release(component: str, tags: Iterable[TagRef]) -> tuple[SemVer, str] | None:
+    """The highest `<component>/vX.Y.Z[-pre]` tag and its commit (ADR 0002), or None."""
+    return max(releases(component, tags), key=lambda release: release[0], default=None)
 
 
 def plan_release(current: SemVer, raw_commits: Iterable[RawCommit]) -> ReleasePlan:

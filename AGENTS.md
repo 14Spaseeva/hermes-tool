@@ -119,8 +119,10 @@ or `tests/acceptance/`; add one when you add a pitfall.
    `-- components/core/` stays, to say "directory", but it isn't what keeps `core-utils` out;
    the `core-utils` test in `tests/git/` guards the behaviour. Run every git command from the repo top
    (`git rev-parse --show-toplevel`, then `git -C <top>`), so the tool works from a subdirectory.
-5. **Commit range and history simplification.** Use `<tag-commit>..HEAD`, or `HEAD` when there
-   is no tag. Add `--full-history --no-merges`: default simplification can hide side-branch
+5. **Commit range and history simplification.** Use `HEAD ^<tag-commit>...` with the commit of
+   *every* reachable release tag, not `<highest-tag>..HEAD`: a hotfix released on a maintenance
+   branch and merged back is older than the highest tag and would be released again. Pass the
+   revisions on stdin (`git log --stdin`) because of the Windows command-line limit. Add `--full-history --no-merges`: default simplification can hide side-branch
    commits whose change was overwritten in a merge, and merge messages ("Merge pull request…")
    are not Conventional Commits and would only add warnings.
 6. **Machine-readable output only.** Use explicit formats such as `--format=%h%x1f%B%x1e`,

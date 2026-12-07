@@ -9,7 +9,7 @@ from typing import Protocol
 from hermes.core.changelog import render
 from hermes.core.commits import RawCommit
 from hermes.core.semver import SemVer
-from hermes.core.versioning import ReleasePlan, TagRef, current_release, plan_release
+from hermes.core.versioning import ReleasePlan, TagRef, current_release, plan_release, releases
 
 
 class GitPort(Protocol):
@@ -19,7 +19,7 @@ class GitPort(Protocol):
 
     def annotated_tags_at_head(self, component: str) -> list[TagRef]: ...
 
-    def commits_since(self, component: str, since_commit: str | None) -> list[RawCommit]: ...
+    def unreleased_commits(self, component: str, released: list[str]) -> list[RawCommit]: ...
 
     def head(self) -> str: ...
 
@@ -78,9 +78,13 @@ def plan(git: GitPort, component: str) -> ReleasePlan:
     known = sorted(git.components())
     if component not in known:
         raise UnknownComponent(component, known)
-    found = current_release(component, git.annotated_tags(component))
-    current, since = found if found else (SemVer(0, 0, 0), None)
-    return plan_release(current, git.commits_since(component, since))
+    tags = git.annotated_tags(component)
+    found = current_release(component, tags)
+    current = found[0] if found else SemVer(0, 0, 0)
+    # Every reachable release, not only the highest: a hotfix released on a maintenance
+    # branch and merged back is older than the highest tag but has shipped already.
+    released = [commit for _, commit in releases(component, tags)]
+    return plan_release(current, git.unreleased_commits(component, released))
 
 
 def release(git: GitPort, component: str, *, apply: bool) -> ReleaseResult:
