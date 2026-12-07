@@ -158,6 +158,7 @@ I set up the gates, but in practice I relied on the reviewer agent and the tests
 | `e6e8f7c` | S6 (part 2): `--json` on `next-version`, `changelog`, `release`; S6 done |
 | `5f89e32` | S6b: dev container images on GitHub Packages; staging recorded in ADR 0009 |
 | `b157284` | ADR 0009 accepted; S7a: pipeline engine (stages, ordering, undo, run records) |
+| `2acc97c` | S7a review fixes; S7b: default steps and `hermes run` |
 
 ## Transcripts
 
