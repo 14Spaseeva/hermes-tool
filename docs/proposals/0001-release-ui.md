@@ -187,6 +187,8 @@ Three rules every step follows, the same ones `release` follows today:
 
    ```toml
    # .hermes/pipeline.toml (in the target repo)
+   schema = 1
+
    [[step]]
    name   = "test"
    stage  = "verify"
@@ -233,6 +235,42 @@ Three rules every step follows, the same ones `release` follows today:
 
 With no `.hermes/pipeline.toml`, the pipeline is exactly today's `release --apply`:
 preflight → plan → tag. Nothing changes for current users.
+
+### Config keys
+
+The full list, as recorded in [ADR 0009](../adr/0009-release-ui-and-pipeline.md). A complete
+example that uses every key is in [docs/examples/pipeline.toml](../examples/pipeline.toml).
+The keys don't depend on the file format, which is still open (TOML needs Python 3.11).
+
+**Top level**
+
+| Key | Meaning |
+|---|---|
+| `schema` | the config's format version, starting at `1`, so hermes can refuse or migrate a config it doesn't understand |
+| `[defaults]` | `shell` and `timeout`, applied to every command step |
+| `[[step]]` | one table per step, in order |
+
+**Each step**
+
+| Key | Required | Meaning |
+|---|---|---|
+| `name` | yes | unique; used by `before`/`after`, `--rerun` and `{steps.<step>.<key>}` |
+| `stage` | yes | one of the stages above |
+| `run` | `run` or `uses` | a shell command |
+| `uses` | `run` or `uses` | a built-in `hermes/<name>` or a package step `<owner>/<name>` |
+| `with` | no | settings for a `uses` step; for example `hermes/push-tag` takes `remote` and `branch` (also push the branch, so a `prepare` commit reaches the remote) |
+| `before` / `after` | no | another step's name, in the same stage |
+| `when` | no | when the step applies; for now only `component = [...]` |
+| `preview` | no | the dry-run command; without it the preview only shows `run` |
+| `irreversible` | no | can't be undone; the first one is the point of no return |
+| `always` | no | run on every retry, even after it passed |
+| `enabled` | no | default `true`; `check-tree`, `plan` and `tag` can't be switched off |
+| `timeout` | no | overrides the default |
+
+**Placeholders** in `run`, `preview` and `with`: `{component}`, `{version}`, `{tag}`, `{head}`,
+`{steps.<step>.<key>}` (an output of an earlier step) and, in `on-failure` steps only,
+`{failed_step}`. Commands also get the environment variables and `$HERMES_OUTPUT` described
+above.
 
 ### Failure
 
