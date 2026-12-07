@@ -31,6 +31,8 @@ class GitPort(Protocol):
 
     def check_identity(self) -> None: ...
 
+    def has_identity(self) -> bool: ...
+
     def create_tag(self, name: str, message: str, commit: str) -> None: ...
 
 
@@ -67,6 +69,21 @@ class Outcome(enum.Enum):
 
 
 @dataclass(frozen=True)
+class ComponentStatus:
+    name: str
+    released: bool  # False: no release tag yet, so `plan.current` is the 0.0.0 default
+    plan: ReleasePlan
+
+
+@dataclass(frozen=True)
+class RepoStatus:
+    head: str  # short hash
+    dirty: list[str]
+    identity: bool  # False: `release --apply` would fail, so a UI can disable Release up front
+    components: list[ComponentStatus]
+
+
+@dataclass(frozen=True)
 class ReleaseResult:
     outcome: Outcome
     plan: ReleasePlan
@@ -76,15 +93,25 @@ class ReleaseResult:
 
 def plan(git: GitPort, component: str) -> ReleasePlan:
     """Whether to release, and the version (ADRs 0002 and 0006)."""
-    return _plan(git, component, for_changelog=False)
+    return _plan(git, component, for_changelog=False)[0]
+
+
+def status(git: GitPort) -> RepoStatus:
+    """Every component's plan, and the dirty tree, for a dashboard. Reads only (ADR 0009)."""
+    components = []
+    for name in sorted(git.components()):
+        release_plan, released = _plan(git, name, for_changelog=False)
+        components.append(ComponentStatus(name, released, release_plan))
+    return RepoStatus(git.short(git.head()), git.dirty_paths(), git.has_identity(), components)
 
 
 def changelog_plan(git: GitPort, component: str) -> ReleasePlan:
     """The same release, listing every change since the last final release (ADR 0008)."""
-    return _plan(git, component, for_changelog=True)
+    return _plan(git, component, for_changelog=True)[0]
 
 
-def _plan(git: GitPort, component: str, *, for_changelog: bool) -> ReleasePlan:
+def _plan(git: GitPort, component: str, *, for_changelog: bool) -> tuple[ReleasePlan, bool]:
+    """The plan, and whether the component has been released before."""
     known = sorted(git.components())
     if component not in known:
         raise UnknownComponent(component, known)
@@ -98,8 +125,8 @@ def _plan(git: GitPort, component: str, *, for_changelog: bool) -> ReleasePlan:
     release_plan = plan_release(current, git.unreleased_commits(component, released))
     finals = [commit for version, commit in all_releases if not version.prerelease]
     if not for_changelog or release_plan.next is None or finals == released:
-        return release_plan
-    return with_changes(release_plan, git.unreleased_commits(component, finals))
+        return release_plan, found is not None
+    return with_changes(release_plan, git.unreleased_commits(component, finals)), found is not None
 
 
 def release(git: GitPort, component: str, *, apply: bool) -> ReleaseResult:

@@ -47,9 +47,9 @@ hermes · repo: ~/src/monorepo · HEAD 53e9dc3 (main) · tree: clean            
 ┌───────────┬──────────┬──────────┬────────┬─────────┬──────────────────────────────────────┐
 │ component │ current  │ next     │ bump   │ commits │                                      │
 ├───────────┼──────────┼──────────┼────────┼─────────┼──────────────────────────────────────┤
-│ core      │ 1.4.0    │ 2.0.0    │ major  │ 4 (1 ⚠) │ [Preview] [Release core 2.0.0]       │
-│ cli       │ 2.3.1    │ 3.0.0    │ major  │ 3       │ [Preview] [Release cli 3.0.0]        │
-│ web       │ 0.9.0    │ —        │ none   │ 2       │ nothing to release                   │
+│ core      │ 1.4.0    │ 2.0.0    │ major  │ 3 (1 ⚠) │ [Preview] [Release core 2.0.0]       │
+│ cli       │ 2.0.1    │ 3.0.0    │ major  │ 3       │ [Preview] [Release cli 3.0.0]        │
+│ web       │ 1.1.0    │ —        │ none   │ 2       │ nothing to release                   │
 │ agent     │ —        │ 0.1.0    │ minor  │ 1       │ [Preview] [Release agent 0.1.0]      │
 └───────────┴──────────┴──────────┴────────┴─────────┴──────────────────────────────────────┘
 ⚠ 1 non-conventional commit skipped (ac1e42b "Update stuff")

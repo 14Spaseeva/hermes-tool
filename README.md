@@ -204,6 +204,8 @@ $ hermes changelog core
 | `hermes changelog <c>` | Markdown: *Breaking changes* / *Features* / *Fixes*, empty sections left out | With nothing to release, stdout is empty and `no release needed for <c>` goes to stderr |
 | `hermes release <c>` | `would create tag …` | Dry run: changes nothing |
 | `hermes release <c> --apply` | `created tag …` | Creates the annotated tag on HEAD |
+| `hermes status` | a table: each component, its current version (`-` if never released) and its next one (`none` if nothing to release) | Reads only; works on a dirty tree |
+| `hermes status --json` | `{"head", "dirty", "identity", "components": [{"name", "current", "next", "commits", "skipped"}]}` | `current`/`next` are `null` for never released / nothing to release; `dirty` lists tracked files with uncommitted changes; `identity` is `false` when `release --apply` would fail for lack of a committer identity |
 
 `release` can also print `already released <tag> at HEAD (…)` or `nothing to release for <c>`.
 Both mean there's nothing to do, and both exit 0.
@@ -276,7 +278,7 @@ python3 -m unittest discover -s tests -t . -v
 ```
 
 ```
-Ran 115 tests in 14.6s
+Ran 136 tests in 42.3s
 
 OK
 ```
@@ -287,9 +289,9 @@ bash and git. They never touch a local `fixture/`. Each test builds a fresh repo
 
 | Folder | Tests | What |
 |---|---|---|
-| `tests/acceptance/` | 59 | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures (the expected outputs live here), plus the tool's own version, release-tag check and README download link |
-| `tests/git/` | 25 | git edge cases, at least one per pitfall in [AGENTS.md](AGENTS.md): lightweight, nested and unreachable tags, merges, subdirectories, detached HEAD, shallow clones, empty repos |
-| `tests/unit/` | 31 | the pure core: semver, Conventional Commits, bumps, changelog rendering |
+| `tests/acceptance/` | 76 | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures (the expected outputs live here), plus the tool's own version, release-tag check and README download link |
+| `tests/git/` | 27 | git edge cases, at least one per pitfall in [AGENTS.md](AGENTS.md): lightweight, nested and unreachable tags, merges, subdirectories, detached HEAD, shallow clones, empty repos |
+| `tests/unit/` | 33 | the pure core: semver, Conventional Commits, bumps, changelog rendering |
 
 To try things by hand, build a fixture: `./make-fixture.sh fixture [base|hotfix|prerelease]`.
 
@@ -329,8 +331,6 @@ Not done yet:
 - **No way to create prereleases** (for example `release --pre rc`). `hermes` reads them but
   never writes them.
 - **No machine-readable output** (`--json`) for pipelines.
-- **No command listing all components and their next versions** (for example
-  `hermes status`). The loop above covers releasing them all.
 ## Open work
 
 [#2 - Track ADR 0009: Release UI and pipeline](https://github.com/14Spaseeva/hermes-tool/issues/2)  

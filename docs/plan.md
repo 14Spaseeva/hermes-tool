@@ -167,6 +167,12 @@ README (install, run, test), `AI-USAGE.md` with the running log, export transcri
 (wheel/zip) on `v*` tags. This settles the GitHub Packages open point in AGENTS.md (it has no
 PyPI registry).
 
+### S6–S10. Release UI and pipeline (after the time box)
+The slices, scope and definitions of done are in the delivery plan of
+[proposal 0001](proposals/0001-release-ui.md) (ADR 0009). Started 2026-12-07 with S6, test
+first: `hermes status [--json]` (`tests/acceptance/test_status.py`). Still to do in S6:
+`--json` on `next-version`, `changelog` and `release`.
+
 ## "Git pitfalls" section for AGENTS.md (S0)
 
 1. **Annotated only.** `git tag --merged` lists lightweight tags too. Use

@@ -6,6 +6,7 @@ Exit codes (AGENTS.md domain rule 8): 0 success, 1 refused or git failed, 2 usag
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -19,12 +20,18 @@ EXIT_FAILED = 1
 EXIT_USAGE = 2
 
 
-def _warn_skipped(plan: ReleasePlan) -> None:
-    for skipped in plan.skipped:
-        print(
-            f"warning: ignoring non-conventional commit {skipped.short_hash}: {skipped.subject}",
-            file=sys.stderr,
-        )
+def _warn_skipped(*plans: ReleasePlan) -> None:
+    # One commit can belong to several components (domain rule 2); warn about it once.
+    warned = set()
+    for plan in plans:
+        for skipped in plan.skipped:
+            if skipped.short_hash in warned:
+                continue
+            warned.add(skipped.short_hash)
+            print(
+                f"warning: ignoring non-conventional commit {skipped.short_hash}: {skipped.subject}",
+                file=sys.stderr,
+            )
 
 
 def _next_version(git: SubprocessGit, args: argparse.Namespace) -> int:
@@ -59,6 +66,44 @@ def _release(git: SubprocessGit, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _status(git: SubprocessGit, args: argparse.Namespace) -> int:
+    result = app.status(git)
+    _warn_skipped(*(component.plan for component in result.components))
+    if args.json:
+        print(json.dumps(_status_json(result), indent=2))
+        return EXIT_OK
+    rows = [("component", "current", "next")] + [
+        (
+            c.name,
+            str(c.plan.current) if c.released else "-",
+            str(c.plan.next) if c.plan.next else "none",
+        )
+        for c in result.components
+    ]
+    widths = [max(len(row[i]) for row in rows) for i in range(2)]
+    for name, current, next_version in rows:
+        print(f"{name:<{widths[0]}}  {current:<{widths[1]}}  {next_version}")
+    return EXIT_OK
+
+
+def _status_json(result: app.RepoStatus) -> dict:
+    return {
+        "head": result.head,
+        "dirty": result.dirty,
+        "identity": result.identity,
+        "components": [
+            {
+                "name": c.name,
+                "current": str(c.plan.current) if c.released else None,
+                "next": str(c.plan.next) if c.plan.next else None,
+                "commits": len(c.plan.commits),
+                "skipped": [{"hash": s.short_hash, "subject": s.subject} for s in c.plan.skipped],
+            }
+            for c in result.components
+        ],
+    }
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="hermes",
@@ -78,6 +123,9 @@ def _parser() -> argparse.ArgumentParser:
     release.add_argument("component")
     release.add_argument("--apply", action="store_true", help="create the tag")
     release.set_defaults(handler=_release)
+    status = commands.add_parser("status", help="list every component with its current and next version")
+    status.add_argument("--json", action="store_true", help="print JSON instead of a table")
+    status.set_defaults(handler=_status)
     return parser
 
 

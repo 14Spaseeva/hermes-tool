@@ -215,6 +215,13 @@ class SubprocessGit:
                 "`git config user.name \"Your Name\"` and `git config user.email you@example.com`"
             ) from None
 
+    def has_identity(self) -> bool:
+        try:
+            self.check_identity()
+        except MissingIdentity:
+            return False
+        return True
+
     def create_tag(self, name: str, message: str, commit: str) -> None:
         # verbatim: the default "strip" cleanup deletes lines starting with '#', which are
         # exactly the changelog's Markdown headings. The message goes on stdin, not argv:
