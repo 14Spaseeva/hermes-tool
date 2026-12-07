@@ -218,6 +218,7 @@ $ hermes changelog core
 | `hermes changelog <c>` | Markdown: *Breaking changes* / *Features* / *Fixes*, empty sections left out | With nothing to release, stdout is empty and `no release needed for <c>` goes to stderr |
 | `hermes release <c>` | `would create tag …` | Dry run: changes nothing |
 | `hermes release <c> --apply` | `created tag …` | Creates the annotated tag on HEAD |
+| `hermes run <c> [--apply]` | one line per pipeline step, then the line `release` prints | The release pipeline (ADR 0009). With no config it does exactly what `release` does, same exit codes. `--apply` keeps a run record in `.git/hermes/runs/`; a retry skips steps that passed in the same release (`--rerun STEP` or `--rerun all` to repeat them) |
 | `hermes status` | a table: each component, its current version (`-` if never released) and its next one (`none` if nothing to release) | Reads only; works on a dirty tree |
 | `hermes status --json` | `{"head", "dirty", "identity", "components": [{"component", "current", "next", "commits", "skipped"}]}` | `current`/`next` are `null` for never released / nothing to release; `dirty` lists tracked files with uncommitted changes; `identity` is `false` when `release --apply` would fail for lack of a committer identity |
 
@@ -240,6 +241,7 @@ stay on stderr, the exit codes below don't change, and stdout is empty on an err
 | `next-version <c>` | `{"component", "current", "next", "commits", "skipped": [{"hash", "subject"}]}`, the same object as one entry of `status --json`; `current` is `null` if never released, `next` is `null` if nothing to release |
 | `changelog <c>` | `{"component", "next", "markdown"}`; both `null` with nothing to release |
 | `release <c> [--apply]` | `{"component", "outcome", "tag", "head"}`; `outcome` is `would_create`, `created`, `already_released` or `nothing_to_release`, and `tag` is `null` for the last one |
+| `run <c> [--apply]` | `{"component", "outcome", "tag", "head", "point_of_no_return", "failed_step", "steps": [{"stage", "name", "status", "summary"}]}`; `outcome` is one of `release`'s, or `failed`. Unlike the other commands, the report is printed even when the run fails (exit 1) |
 | `status` | see [Commands](#commands) |
 
 | Exit code | Meaning |
@@ -302,7 +304,7 @@ python3 -m unittest discover -s tests -t . -v
 ```
 
 ```
-Ran 186 tests in 50.7s
+Ran 224 tests in 88.0s
 
 OK
 ```
@@ -313,9 +315,9 @@ bash and git. They never touch a local `fixture/`. Each test builds a fresh repo
 
 | Folder | Tests | What |
 |---|---|---|
-| `tests/acceptance/` | 94 | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures (the expected outputs live here), plus the tool's own version, release-tag check and README download link |
-| `tests/git/` | 27 | git edge cases, at least one per pitfall in [AGENTS.md](AGENTS.md): lightweight, nested and unreachable tags, merges, subdirectories, detached HEAD, shallow clones, empty repos |
-| `tests/unit/` | 65 | the pure core: semver, Conventional Commits, bumps, changelog rendering; the release pipeline engine and its run records, with fake steps |
+| `tests/acceptance/` | 113 | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures (the expected outputs live here), plus the tool's own version, release-tag check and README download link |
+| `tests/git/` | 32 | git edge cases, at least one per pitfall in [AGENTS.md](AGENTS.md): lightweight, nested and unreachable tags, merges, subdirectories, detached HEAD, shallow clones, empty repos |
+| `tests/unit/` | 79 | the pure core: semver, Conventional Commits, bumps, changelog rendering; the release pipeline engine and its run records, with fake steps |
 
 To try things by hand, build a fixture: `./make-fixture.sh fixture [base|hotfix|prerelease]`.
 

@@ -11,6 +11,8 @@ import sys
 from pathlib import Path
 
 from hermes import __version__, app
+from hermes.pipeline import ALL, FileRecords, RunContext, RunReport, StepFailed, run_pipeline
+from hermes.pipeline.defaults import default_steps
 from hermes.core.changelog import render
 from hermes.core.versioning import ReleasePlan
 from hermes.git import EmptyRepository, GitError, NotARepository, SubprocessGit
@@ -129,6 +131,84 @@ def _status(git: SubprocessGit, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+_STATUS_WORD = {
+    "passed": "ok", "passed_earlier": "skip", "failed": "FAIL", "undone": "undo",
+    "not_applicable": "n/a", "not_run": "-", "stopped": "stop",
+}
+
+
+def _run(git: SubprocessGit, args: argparse.Namespace) -> int:
+    app.require_component(git, args.component)
+    steps = default_steps(git, args.component)
+    names = {step.name for step in steps}
+    rerun = args.rerun or []
+    unknown = sorted(set(rerun) - names - {"all"})
+    if unknown:
+        print(f"error: --rerun: no step named {', '.join(unknown)} (steps: {', '.join(sorted(names))})",
+              file=sys.stderr)
+        return EXIT_USAGE
+    ctx = RunContext(component=args.component, head=git.head())
+    records = FileRecords(git.git_dir() / "hermes" / "runs") if args.apply else None
+    report = run_pipeline(
+        steps, ctx, apply=args.apply, records=records,
+        rerun=ALL if "all" in rerun else frozenset(rerun),
+    )
+    warned = set()
+    for warning in [w for step in report.steps for w in step.warnings] + report.warnings:
+        if warning not in warned:
+            warned.add(warning)
+            print(f"warning: {warning}", file=sys.stderr)
+    outcome, tag = _run_outcome(report, ctx, apply=args.apply)
+    head = git.short(git.head())
+    if args.json:
+        _print_json(
+            {
+                "component": args.component,
+                "outcome": outcome,
+                "tag": tag,
+                "head": head,
+                "point_of_no_return": report.point_of_no_return,
+                "failed_step": report.failed_step,
+                "steps": [
+                    {"stage": s.stage.value, "name": s.name, "status": s.status, "summary": s.summary}
+                    for s in report.steps
+                ],
+            }
+        )
+    else:
+        width = max(len(s.name) for s in report.steps)
+        for s in report.steps:
+            print(f"{s.stage.value:<10} {s.name:<{width}}  {_STATUS_WORD[s.status]:<4}  {s.summary}".rstrip())
+    if outcome == "failed":
+        # The step's own error, so the message and exit code are the ones `release` gives.
+        error = report.error
+        raise getattr(error, "cause", None) or error
+    if not args.json:
+        print(_run_line(outcome, tag, head, report))
+    return EXIT_OK
+
+
+def _run_outcome(report: RunReport, ctx: RunContext, *, apply: bool) -> tuple[str, str | None]:
+    if report.outcome == "failed":
+        return "failed", ctx.tag
+    if report.outcome != "passed":  # a Stop: already_released, nothing_to_release
+        return report.outcome, report.details.get("tag")
+    made = ctx.outputs.get("tag", {})
+    if not apply:
+        return "would_create", made.get("tag") or ctx.tag
+    return ("created" if made.get("created") == "yes" else "already_released"), made.get("tag") or ctx.tag
+
+
+def _run_line(outcome: str, tag: str | None, head: str, report: RunReport) -> str:
+    if outcome == "would_create":
+        return f"would create tag {tag} at {head} (dry run; use --apply)"
+    if outcome == "created":
+        return f"created tag {tag} at {head}"
+    if outcome == "already_released" and report.outcome == "passed":
+        return f"already released {tag} at HEAD ({head})"
+    return report.message
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="hermes",
@@ -151,6 +231,17 @@ def _parser() -> argparse.ArgumentParser:
     release.add_argument("--apply", action="store_true", help="create the tag")
     release.add_argument("--json", action="store_true", help="print JSON")
     release.set_defaults(handler=_release)
+    run = commands.add_parser(
+        "run", help="run the release pipeline for a component (dry run unless --apply)"
+    )
+    run.add_argument("component")
+    run.add_argument("--apply", action="store_true", help="run the steps for real")
+    run.add_argument("--json", action="store_true", help="print the run report as JSON")
+    run.add_argument(
+        "--rerun", action="append", metavar="STEP",
+        help="run STEP again even if it passed earlier in this release; `all` starts afresh",
+    )
+    run.set_defaults(handler=_run)
     status = commands.add_parser("status", help="list every component with its current and next version")
     status.add_argument("--json", action="store_true", help="print JSON instead of a table")
     status.set_defaults(handler=_status)
@@ -175,6 +266,6 @@ def main(argv: list[str] | None = None) -> int:
         for path in error.paths:
             print(f"  {path}", file=sys.stderr)
         return EXIT_FAILED
-    except (app.TagExists, GitError) as error:
+    except (app.TagExists, GitError, StepFailed) as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED

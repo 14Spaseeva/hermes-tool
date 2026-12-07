@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import enum
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from hermes.core.changelog import render
@@ -32,6 +33,10 @@ class GitPort(Protocol):
     def check_identity(self) -> None: ...
 
     def has_identity(self) -> bool: ...
+
+    def git_dir(self) -> Path: ...
+
+    def delete_tag(self, name: str) -> None: ...
 
     def create_tag(self, name: str, message: str, commit: str) -> None: ...
 
@@ -113,11 +118,15 @@ def changelog_plan(git: GitPort, component: str) -> ReleasePlan:
     return _plan(git, component, for_changelog=True)[0]
 
 
-def _plan(git: GitPort, component: str, *, for_changelog: bool) -> tuple[ReleasePlan, bool]:
-    """The plan, and whether the component has been released before."""
+def require_component(git: GitPort, component: str) -> None:
     known = sorted(git.components())
     if component not in known:
         raise UnknownComponent(component, known)
+
+
+def _plan(git: GitPort, component: str, *, for_changelog: bool) -> tuple[ReleasePlan, bool]:
+    """The plan, and whether the component has been released before."""
+    require_component(git, component)
     tags = git.annotated_tags(component)
     found = current_release(component, tags)
     current = found[0] if found else SemVer(0, 0, 0)
@@ -132,19 +141,32 @@ def _plan(git: GitPort, component: str, *, for_changelog: bool) -> tuple[Release
     return with_changes(release_plan, git.unreleased_commits(component, finals)), found is not None
 
 
-def release(git: GitPort, component: str, *, apply: bool) -> ReleaseResult:
-    """Spec rule 11. Dry run unless `apply`; safe to run again."""
-    release_plan = changelog_plan(git, component)
-    head_commit = git.head()
-    head = git.short(head_commit)
+def release_noop(git: GitPort, component: str) -> ReleaseResult | None:
+    """The outcomes that write nothing: already released at HEAD, or nothing to release.
 
-    # ADR 0007: the outcomes that write nothing come first, so a loop over all components
-    # stays idempotent; the dirty-tree check only guards a tag that is about to be made.
+    ADR 0007: they come before every check, so a loop over all components stays idempotent;
+    the dirty-tree and identity checks only guard a tag that is about to be made.
+    """
+    return _noop(git, component, changelog_plan(git, component), git.short(git.head()))
+
+
+def _noop(git: GitPort, component: str, release_plan: ReleasePlan, head: str) -> ReleaseResult | None:
     on_head = current_release(component, git.annotated_tags_at_head(component))
     if on_head is not None:
         return ReleaseResult(Outcome.ALREADY_RELEASED, release_plan, head, f"{component}/v{on_head[0]}")
     if release_plan.next is None:
         return ReleaseResult(Outcome.NOTHING_TO_RELEASE, release_plan, head)
+    return None
+
+
+def release(git: GitPort, component: str, *, apply: bool) -> ReleaseResult:
+    """Spec rule 11. Dry run unless `apply`; safe to run again."""
+    release_plan = changelog_plan(git, component)
+    head_commit = git.head()
+    head = git.short(head_commit)
+    noop = _noop(git, component, release_plan, head)
+    if noop is not None:
+        return noop
     dirty = git.dirty_paths()
     if dirty:
         raise DirtyTree(dirty)

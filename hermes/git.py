@@ -215,6 +215,15 @@ class SubprocessGit:
                 "`git config user.name \"Your Name\"` and `git config user.email you@example.com`"
             ) from None
 
+    def git_dir(self) -> Path:
+        """The repository's own git dir, shared by all its worktrees (run records live there)."""
+        found = Path(self._git("rev-parse", "--git-common-dir").strip())
+        return found if found.is_absolute() else self.top / found
+
+    def delete_tag(self, name: str) -> None:
+        # Fully qualified, so a branch with the same name can never be hit.
+        self._git("update-ref", "-d", f"refs/tags/{name}")
+
     def has_identity(self) -> bool:
         try:
             self.check_identity()
