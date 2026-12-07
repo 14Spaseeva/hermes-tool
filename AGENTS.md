@@ -65,7 +65,8 @@ Dependencies point down only. The package names are a proposal, to be settled in
 
 | Layer | Responsibility | May use |
 |---|---|---|
-| `cli` | parse arguments, choose the exit code, print results to stdout and warnings to stderr | `app` |
+| `cli` | parse arguments, choose the exit code, print results to stdout and warnings to stderr | `pipeline`, `app` |
+| `pipeline` | the release pipeline (ADR 0009): stages, step contract, ordering, preview and run, undo, run records | `app`, the `GitPort` interface |
 | `app` | use cases: next version, changelog, release (dry run / apply) | `core`, the `GitPort` interface |
 | `core` | pure logic: Conventional Commit parser, `SemVer` and its ordering, bump calculation, changelog rendering. No I/O, no git, no printing | nothing |
 | `git` | `GitPort` and its `subprocess`-based implementation (runs the `git` CLI, no git library): list components, tags reachable from HEAD, commits per path, tree status, create a tag | `core` value types |

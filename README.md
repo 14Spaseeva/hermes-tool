@@ -302,7 +302,7 @@ python3 -m unittest discover -s tests -t . -v
 ```
 
 ```
-Ran 154 tests in 51.1s
+Ran 186 tests in 50.7s
 
 OK
 ```
@@ -315,13 +315,14 @@ bash and git. They never touch a local `fixture/`. Each test builds a fresh repo
 |---|---|---|
 | `tests/acceptance/` | 94 | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures (the expected outputs live here), plus the tool's own version, release-tag check and README download link |
 | `tests/git/` | 27 | git edge cases, at least one per pitfall in [AGENTS.md](AGENTS.md): lightweight, nested and unreachable tags, merges, subdirectories, detached HEAD, shallow clones, empty repos |
-| `tests/unit/` | 33 | the pure core: semver, Conventional Commits, bumps, changelog rendering |
+| `tests/unit/` | 65 | the pure core: semver, Conventional Commits, bumps, changelog rendering; the release pipeline engine and its run records, with fake steps |
 
 To try things by hand, build a fixture: `./make-fixture.sh fixture [base|hotfix|prerelease]`.
 
 ```
 hermes/cli.py        arguments, output, exit codes
 hermes/app.py        use cases: plan, release
+hermes/pipeline/     the release pipeline (ADR 0009): stages, steps, preview, run, run records
 hermes/core/         pure logic, no I/O: semver, commits, versioning, changelog
 hermes/git.py        the only module that runs git
 ```

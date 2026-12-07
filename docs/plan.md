@@ -171,7 +171,10 @@ PyPI registry).
 The slices, scope and definitions of done are in the delivery plan of
 [proposal 0001](proposals/0001-release-ui.md) (ADR 0009). Started 2026-12-07 with S6, test
 first. S6 is done: `hermes status [--json]` (`tests/acceptance/test_status.py`) and `--json`
-on `next-version`, `changelog` and `release` (`tests/acceptance/test_json.py`). Next: S7.
+on `next-version`, `changelog` and `release` (`tests/acceptance/test_json.py`). S7 is split:
+S7a, the pipeline engine in `hermes/pipeline/` (`tests/unit/test_pipeline.py`,
+`test_records.py`), is done; S7b adds the default steps, run records in `.git/hermes/runs/` and
+`hermes run <c> [--apply] [--json]`.
 
 ## "Git pitfalls" section for AGENTS.md (S0)
 
