@@ -8,7 +8,7 @@ git history since a component's last release tag and does three things:
 - writes a Markdown changelog for that version
 - creates the annotated release tag `<component>/vX.Y.Z`
 
-It replaces working out versions and changelogs by hand. At runtime it needs only Python 3.10+
+It replaces working out versions and changelogs by hand. At runtime it needs only Python 3.11+
 and git, with no other dependencies.
 
 ## Install
@@ -219,6 +219,7 @@ $ hermes changelog core
 | `hermes release <c>` | `would create tag …` | Dry run: changes nothing |
 | `hermes release <c> --apply` | `created tag …` | Creates the annotated tag on HEAD |
 | `hermes run <c> [--apply]` | one line per pipeline step, then the line `release` prints | The release pipeline (ADR 0009). With no config it does exactly what `release` does, same exit codes. `--apply` keeps a run record in `.git/hermes/runs/`; a retry skips steps that passed in the same release (`--rerun STEP` or `--rerun all` to repeat them) |
+| `hermes run` with `.hermes/pipeline.toml` | as above, with the repository's own steps | Command steps (`run`, `preview`, `when`, `timeout`, placeholders, `HERMES_*` variables, `$HERMES_OUTPUT`) in any stage: see [docs/examples/pipeline.toml](docs/examples/pipeline.toml) and ADR 0010. A bad config is a usage error (exit 2) |
 | `hermes status` | a table: each component, its current version (`-` if never released) and its next one (`none` if nothing to release) | Reads only; works on a dirty tree |
 | `hermes status --json` | `{"head", "dirty", "identity", "components": [{"component", "current", "next", "commits", "skipped"}]}` | `current`/`next` are `null` for never released / nothing to release; `dirty` lists tracked files with uncommitted changes; `identity` is `false` when `release --apply` would fail for lack of a committer identity |
 
@@ -304,7 +305,7 @@ python3 -m unittest discover -s tests -t . -v
 ```
 
 ```
-Ran 229 tests in 89.2s
+Ran 260 tests in 54.1s
 
 OK
 ```
@@ -315,9 +316,9 @@ bash and git. They never touch a local `fixture/`. Each test builds a fresh repo
 
 | Folder | Tests | What |
 |---|---|---|
-| `tests/acceptance/` | 115 | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures (the expected outputs live here), plus the tool's own version, release-tag check and README download link |
+| `tests/acceptance/` | 127 | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures (the expected outputs live here), plus the tool's own version, release-tag check and README download link |
 | `tests/git/` | 33 | git edge cases, at least one per pitfall in [AGENTS.md](AGENTS.md): lightweight, nested and unreachable tags, merges, subdirectories, detached HEAD, shallow clones, empty repos |
-| `tests/unit/` | 81 | the pure core: semver, Conventional Commits, bumps, changelog rendering; the release pipeline engine and its run records, with fake steps |
+| `tests/unit/` | 100 | the pure core: semver, Conventional Commits, bumps, changelog rendering; the release pipeline engine and its run records, with fake steps |
 
 To try things by hand, build a fixture: `./make-fixture.sh fixture [base|hotfix|prerelease]`.
 
@@ -332,7 +333,7 @@ hermes/git.py        the only module that runs git
 ### CI
 
 [.github/workflows/ci.yml](.github/workflows/ci.yml) runs the tests on Linux, macOS and Windows
-(Python 3.14), and on Linux with Python 3.10. All jobs pass. A green build also builds the wheel,
+(Python 3.14), and on Linux with Python 3.11, the oldest supported version (ADR 0010). All jobs pass. A green build also builds the wheel,
 smoke-tests the installed `hermes` command, and uploads the wheel as an artifact named after the
 build number (`hermes-build-<n>`).
 

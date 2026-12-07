@@ -6,7 +6,7 @@ import enum
 import hashlib
 import json
 from dataclasses import dataclass, field, fields
-from typing import Any
+from typing import Any, ClassVar
 
 
 class Stage(enum.Enum):
@@ -98,7 +98,10 @@ class BaseStep:
         raise NotImplementedError
 
     def undo(self, ctx: RunContext) -> None:
-        """Best effort; the default is "nothing to undo"."""
+        """Best effort. Override it, and set `undoable`, if the step can be undone."""
+
+    # A step with nothing to undo stays passed after a failure, so a retry doesn't repeat it.
+    undoable: ClassVar[bool] = False
 
     def fingerprint(self) -> str:
         """Changes when what the step does changes, so a changed step runs again.

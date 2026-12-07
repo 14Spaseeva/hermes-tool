@@ -270,10 +270,11 @@ The keys don't depend on the file format, which is still open (TOML needs Python
 | `preview` | no | the dry-run command; without it the preview only shows `run` |
 | `irreversible` | no | can't be undone; the first one is the point of no return (`push-tag` and `github-release` set it themselves) |
 | `always` | no | run on every retry, even after it passed |
-| `enabled` | no | default `true`; of the default steps only `check-identity` can be switched off |
+| `enabled` | no | default `true`; of the default steps only `check-identity` can be switched off, and `enabled` is the only key a default step takes |
 | `timeout` | no | overrides the default |
 
-**Placeholders** in `run`, `preview` and `with`: `{component}`, `{version}`, `{tag}`, `{head}`,
+**Placeholders** (no spaces inside, and not after `$`, so shell `{ …; }` and `${var}` pass
+through) in `run`, `preview` and `with`: `{component}`, `{version}`, `{tag}`, `{head}`,
 `{steps.<step>.<key>}` (an output of an earlier step) and, in `on-failure` steps only,
 `{failed_step}`. Commands also get the environment variables and `$HERMES_OUTPUT` described
 above.
@@ -383,7 +384,8 @@ shows one row of progress per component.
 ## Decisions that need an ADR
 
 The proposal depends on these. [ADR 0009](../adr/0009-release-ui-and-pipeline.md) records
-items 2, 3, 4, 6, 7 and 8; items 1 and 5 are open questions in the ADR index.
+items 2, 3, 4, 6, 7 and 8; [ADR 0010](../adr/0010-pipeline-config-toml-python-311.md) records
+item 1; item 5 is an open question in the ADR index.
 
 1. **Config format and the Python floor.** TOML needs `tomllib`, which is in the stdlib from
    Python 3.11. Python 3.10 reached end of life in October 2026, so the recommendation is to

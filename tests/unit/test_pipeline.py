@@ -28,6 +28,8 @@ from hermes.pipeline import (
 class Fake(BaseStep):
     """A step that logs each call to `log`; behaviour is set per test."""
 
+    undoable = True
+
     log: list = field(default_factory=list, repr=False, compare=False)
     fail: bool = False  # run() fails
     fail_preview: bool = False
@@ -206,6 +208,22 @@ class Failure(unittest.TestCase):
         self.assertEqual({s.name: s.status for s in report.steps},
                          {"a": "undone", "b": "undone", "c": "failed", "d": "not_run",
                           "alert": "passed", "fin": "passed"})
+
+    def test_a_step_with_nothing_to_undo_stays_passed(self):
+        # A command step (a `prepare` commit, tests) has no undo: it isn't "undone", so a
+        # retry doesn't repeat it.
+        class NoUndo(BaseStep):
+            def run(self, ctx):
+                return StepResult("done")
+
+        log = []
+        steps_ = [NoUndo(name="commit", stage=PR)] + steps(log, ("t", T), ("up", PU, {"fail": True}))
+        records = MemoryRecords()
+        report = run_pipeline(steps_, ctx(), apply=True, records=records)
+        self.assertEqual({s.name: s.status for s in report.steps}["commit"], "passed")
+        self.assertIn("undo t", log)
+        [attempt] = records.attempts.values()
+        self.assertIn("commit", attempt.passed)
 
     def test_undo_stops_at_the_most_recent_irreversible_step(self):
         log = []

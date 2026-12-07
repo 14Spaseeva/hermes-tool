@@ -175,7 +175,8 @@ on `next-version`, `changelog` and `release` (`tests/acceptance/test_json.py`). 
 S7a, the pipeline engine in `hermes/pipeline/` (`tests/unit/test_pipeline.py`,
 `test_records.py`), and S7b, the default steps, run records in `.git/hermes/runs/` and
 `hermes run <c> [--apply] [--json] [--rerun]` (`tests/acceptance/test_run.py`,
-`tests/git/test_pipeline_git.py`), are done. Next: S8, `.hermes/pipeline.toml`.
+`tests/git/test_pipeline_git.py`), are done. S8, command steps from `.hermes/pipeline.toml` (ADR 0010: TOML, Python 3.11+), is
+done (`tests/unit/test_config.py`, `tests/acceptance/test_pipeline_config.py`). Next: S9, `hermes ui`.
 
 ## "Git pitfalls" section for AGENTS.md (S0)
 

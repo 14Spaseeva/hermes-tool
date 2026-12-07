@@ -14,6 +14,8 @@ from hermes.core.versioning import ReleasePlan, TagRef, current_release, plan_re
 
 
 class GitPort(Protocol):
+    top: Path  # the repository's top folder
+
     def components(self) -> list[str]: ...
 
     def annotated_tags(self, component: str) -> list[TagRef]: ...

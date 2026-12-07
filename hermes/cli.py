@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 
 from hermes import __version__, app
-from hermes.pipeline import ALL, FileRecords, RunContext, RunReport, StepFailed, run_pipeline
-from hermes.pipeline.defaults import default_steps
+from hermes.pipeline import ALL, ConfigError, FileRecords, RunContext, RunReport, StepFailed, run_pipeline
+from hermes.pipeline.build import pipeline_steps
 from hermes.core.changelog import render
 from hermes.core.versioning import ReleasePlan
 from hermes.git import EmptyRepository, GitError, NotARepository, SubprocessGit
@@ -139,7 +139,7 @@ _STATUS_WORD = {
 
 def _run(git: SubprocessGit, args: argparse.Namespace) -> int:
     app.require_component(git, args.component)
-    steps = default_steps(git, args.component)
+    steps = pipeline_steps(git, args.component)
     names = {step.name for step in steps}
     rerun = args.rerun or []
     unknown = sorted(set(rerun) - names - {"all"})
@@ -260,7 +260,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         git = SubprocessGit.discover(Path.cwd())
         return args.handler(git, args)
-    except (NotARepository, EmptyRepository, app.UnknownComponent) as error:
+    except (NotARepository, EmptyRepository, app.UnknownComponent, ConfigError) as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_USAGE
     except app.DirtyTree as error:

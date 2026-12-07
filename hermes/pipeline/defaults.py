@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from hermes import app
-from hermes.pipeline.model import BaseStep, RunContext, Stage, StepResult, Stop
+from hermes.pipeline.model import BaseStep, RunContext, Stage, StepFailed, StepResult, Stop
 
 NOT_NEEDED = "not needed: nothing will be written"
 
@@ -119,6 +119,7 @@ class Plan(_Default):
 
 @dataclass
 class Tag(_Default):
+    undoable = True
     def preview(self, ctx: RunContext) -> StepResult:
         return self._release(ctx, apply=False)
 
@@ -126,7 +127,17 @@ class Tag(_Default):
         return self._release(ctx, apply=True)
 
     def _release(self, ctx: RunContext, *, apply: bool) -> StepResult:
-        result = app.release(self.release.git, self.release.component, apply=apply)
+        git, component = self.release.git, self.release.component
+        # A `prepare` step may have committed since `plan`. Tag only the version that was
+        # planned and previewed: if HEAD now gives another, refuse rather than tag it.
+        check = app.release(git, component, apply=False)
+        if check.tag != ctx.tag:
+            now = check.tag or "nothing to release"
+            raise StepFailed(
+                f"the version changed after `plan`: it planned {ctx.tag}, HEAD now gives {now} "
+                "(did a `prepare` step commit a change to the component?); nothing was tagged"
+            )
+        result = app.release(git, component, apply=True) if apply else check
         outputs = {"tag": result.tag or "", "head": result.head}
         if result.outcome is app.Outcome.CREATED:
             return StepResult(f"created tag {result.tag} at {result.head}", {**outputs, "created": "yes"})

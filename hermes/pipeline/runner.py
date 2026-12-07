@@ -203,6 +203,8 @@ class _Run:
                 continue
             if step.irreversible:
                 break
+            if not step.undoable:
+                continue
             record = self.record_of[step.name]
             try:
                 step.undo(self.ctx)

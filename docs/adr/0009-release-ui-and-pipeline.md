@@ -1,6 +1,6 @@
 # 0009. Releases run through a pipeline of fixed stages that any repository can extend, started from a local UI or the CLI
 
-Status: accepted
+Status: accepted; proposal 1 accepted
 Date: 2026-12-07
 
 ## Context
@@ -115,6 +115,41 @@ is in [docs/examples/pipeline.toml](../examples/pipeline.toml).
   tests on a `make-fixture.sh` repo where a failing `publish` step is retried and each passed
   step ran once.
 
+## Proposal 1 (2026-12-07): rules found while building S8
+Status: accepted
+
+### Problem
+Building the command steps (S8) showed four gaps:
+- A default step with a `timeout` would be a promise hermes can't keep: default steps run
+  inside hermes, not as commands.
+- After a `prepare` step commits, the version can change (open question in the ADR index).
+  Tagging the new version would release something nobody previewed.
+- Every passed step was marked "undone" after a failure, even a command step with nothing to
+  undo. A `prepare` commit was then made again on the retry.
+- `{...}` placeholders clashed with shell syntax (`{ echo; exit 1; }`, `${var}`).
+
+### Change
+In the Decision's config keys:
+- "A `[[step]]` with a default step's name and no `run`/`uses` configures it (`enabled`,
+  `timeout`)" becomes "... configures it (`enabled` only; default steps take no `timeout`)".
+- Placeholders are `{name}` or `{steps.<step>.<key>}`: no spaces, and not after `$`. Shell
+  groups and variables pass through.
+
+Added to the Decision:
+- **The `tag` step checks the plan again.** If HEAD now gives a different version than `plan`
+  did (a `prepare` step committed a change to the component), it refuses and tags nothing.
+- **A step with nothing to undo stays passed after a failure** (command steps, the checks).
+  Only steps that can undo something (the `tag` step) are undone.
+
+### Consequences
+- A retry after a failed `publish` doesn't repeat a `prepare` commit
+  (`tests/acceptance/test_pipeline_config.py`, `RetryAfterAFailedPublish`).
+- A release commit that changes the version is refused
+  (`test_a_version_change_after_prepare_is_refused`); the open question in the ADR index is
+  answered by this proposal.
+- A `prepare` commit can't be undone by hermes yet, so a failing `verify` leaves it in place.
+  An optional built-in step (S10) can undo its own commit.
+
 ## History
 - 2026-12-07: proposed.
 - 2026-12-07: config keys added, from the example in `docs/examples/pipeline.toml`.
@@ -123,3 +158,5 @@ is in [docs/examples/pipeline.toml](../examples/pipeline.toml).
   `on-failure`/`finally` always run, the `hermes run` CLI.
 - 2026-12-07: staging instance and dev images added.
 - 2026-12-07: accepted.
+- 2026-12-07: proposal 1 added (S8: default-step timeout, version check at tag, steps with nothing to undo, placeholder syntax).
+- 2026-12-07: proposal 1 accepted.
