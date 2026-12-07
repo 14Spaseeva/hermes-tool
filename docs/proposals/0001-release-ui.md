@@ -83,9 +83,11 @@ Changelog                          │ Pipeline (dry run)
 Steps marked *(repo)* come from the repository's config, and the preview shows the exact
 command each one runs, so nobody approves a command they haven't seen.
 
-The **Release** button on the dashboard is the same as opening the preview and clicking
-Release right away: the preview still runs first, and if any step can't be done the release
-doesn't start. So "one click" never skips a check.
+The **Release** button on the dashboard opens the preview; the release starts only from the
+preview's own button, which names the tag, with the point of no return shown in text above it
+(decided 2026-12-07, see "Decisions made"). If any step can't be done, that button is
+disabled. With **Dry run** on (the default), the button runs the whole pipeline in preview
+mode right away, live, changing nothing.
 
 ### 3. Live run
 
@@ -443,6 +445,9 @@ item 1; item 5 is an open question in the ADR index.
   push to `main` or `rr/**` gives `ghcr.io/14spaseeva/hermes-tool:0.2.0-dev.<build number>` (the
   next minor after the last release) and `:dev`.
 
+- 2026-12-07: **A real release takes two clicks**: Release opens the preview, and the run starts
+  from the preview's button. Was one click (preview, then start at once), which never showed the
+  point of no return before an irreversible run. A dry run (on by default) stays one click.
 - 2026-12-07: **Staging runs on Render** (render.com) as a Web Service from the dev image,
   started with `staging` (`scripts/staging.sh`). The same image runs the CLI and `hermes ui`
   locally. The UI gets `--read-only` (previews only) for a server others can reach.

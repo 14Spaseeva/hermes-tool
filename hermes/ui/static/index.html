@@ -95,7 +95,8 @@
         <div><h3 class="muted">Pipeline (dry run)</h3><ol class="steps" id="preview-steps"></ol>
           <p class="result" id="preview-result"></p></div>
       </div>
-      <p style="text-align: right"><button class="primary" id="preview-release">Release</button></p>
+      <p style="text-align: right"><span class="s-failed" id="preview-warning"></span>
+        <button class="primary" id="preview-release">Release</button></p>
     </div>
 
     <div class="panel" id="run" hidden>
@@ -211,7 +212,7 @@ async function loadStatus() {
   const ready = status.components.filter((c) => c.next).length;
   const all = releaseButton(null, `Release all (${ready})`);
   if (!ready) { all.disabled = true; all.title = "nothing to release"; }
-  $("all-slot").replaceChildren(ready ? el("button", { onclick: () => previewAll(false) }, "Preview all") : "", " ", all);
+  $("all-slot").replaceChildren(ready ? el("button", { onclick: () => previewAll() }, "Preview all") : "", " ", all);
   $("warnings").replaceChildren(...status.warnings.flatMap((w) => [el("div", {}, "⚠ ", ...linked(w))]));
 }
 
@@ -226,7 +227,7 @@ function releaseButton(component, label) {
   const button = el("button", {
     class: dry ? "" : "primary",
     onclick: () => (dry ? start("/api/runs", { ...body, dry_run: true }, component ?? "all", true)
-                        : component ? release(component) : previewAll(true)),
+                        : component ? preview(component) : previewAll()),
   }, dry ? label.replace(/^Release/, "Dry run") : label);
   if (why) { button.disabled = true; button.title = why; }
   return button;
@@ -241,8 +242,9 @@ function stepRow(step, point) {
     el("span", { class: "mono" }, ...linked(step.summary)));
 }
 
-// "Release" always previews first: if any step can't be done, the release doesn't start.
-async function preview(component, thenRelease = false) {
+// A real Release always opens the preview first; the run starts only from the preview's own
+// button (a second click), after the steps and the point of no return have been shown.
+async function preview(component) {
   $("preview").hidden = false;
   $("preview-title").textContent = `Preview: ${component}`;
   $("preview-steps").replaceChildren();
@@ -261,19 +263,17 @@ async function preview(component, thenRelease = false) {
   $("preview-result").replaceChildren(...linked(result.message));
   const ok = result.outcome === "would_create";
   const button = releaseButton(component, result.tag ? `Release ${result.tag}` : "Release");
+  if (!dryRun()) button.onclick = () => start("/api/runs", { component }, component);
   if (!ok && !dryRun()) { button.disabled = true; button.title = result.message; }
   button.id = "preview-release";
   $("preview-release").replaceWith(button);
-  if (thenRelease && ok && !button.disabled) return start("/api/runs", { component }, component);
+  $("preview-warning").textContent = !dryRun() && ok && result.point_of_no_return
+    ? `⛔ Can't be undone once "${result.point_of_no_return}" has run.` : "";
   return result;
 }
 
-function release(component) {
-  return preview(component, true);
-}
-
 // "Release all": one run per component, in name order; it too always previews first.
-async function previewAll(thenRelease) {
+async function previewAll() {
   $("preview").hidden = false;
   $("preview-title").textContent = "Preview: all components";
   $("preview-steps").replaceChildren();
@@ -300,7 +300,10 @@ async function previewAll(thenRelease) {
   if (!ok && !dryRun()) { button.disabled = true; button.title = result.message; }
   button.id = "preview-release";
   $("preview-release").replaceWith(button);
-  if (thenRelease && ok && !button.disabled) return start("/api/runs", { all: true }, "all");
+  const points = [...new Set(result.runs.filter((r) => r.outcome === "would_create" && r.point_of_no_return)
+    .map((r) => r.point_of_no_return))];
+  $("preview-warning").textContent = !dryRun() && ok && points.length
+    ? `⛔ Can't be undone once "${points.join('", "')}" has run, in each component.` : "";
 }
 
 async function start(path, body, component, dry = false) {
