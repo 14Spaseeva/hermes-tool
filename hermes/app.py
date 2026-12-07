@@ -40,6 +40,8 @@ class GitPort(Protocol):
 
     def delete_tag(self, name: str) -> None: ...
 
+    def bash(self) -> str: ...  # the bash command steps run with (Git's own on Windows)
+
     def create_tag(self, name: str, message: str, commit: str) -> None: ...
 
 

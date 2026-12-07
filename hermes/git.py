@@ -5,6 +5,8 @@ Every command follows "Git pitfalls" in AGENTS.md; the item numbers are referenc
 
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -219,6 +221,19 @@ class SubprocessGit:
         """The repository's own git dir, shared by all its worktrees (run records live there)."""
         found = Path(self._git("rev-parse", "--git-common-dir").strip())
         return found if found.is_absolute() else self.top / found
+
+    def bash(self) -> str:
+        """The bash for command steps. On Windows, the one that comes with Git: a bare "bash"
+        would start WSL's bash.exe in System32 (searched before PATH), which can't read C:/
+        paths. Git for Windows keeps it above `git --exec-path` (<git>/bin/bash.exe)."""
+        if os.name != "nt":
+            return "bash"
+        exec_path = Path(_run(self.top, "--exec-path").strip())
+        for root in exec_path.parents:
+            candidate = root / "bin" / "bash.exe"
+            if candidate.is_file():
+                return str(candidate)
+        return shutil.which("bash") or "bash"
 
     def delete_tag(self, name: str) -> None:
         # Fully qualified, so a branch with the same name can never be hit.

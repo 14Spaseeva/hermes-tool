@@ -7,6 +7,7 @@ from pathlib import Path
 
 from hermes.git import SubprocessGit
 from hermes.pipeline import BaseStep, RunContext, Stage, StepFailed, StepResult, run_pipeline
+from hermes.pipeline.commands import CommandStep
 from hermes.pipeline.defaults import default_steps
 from tests.support.gitenv import RepoBuilder, build_fixture, git, isolated_env
 
@@ -109,3 +110,32 @@ class RerunTheTagOnAResumedRelease(_Case):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WindowsBash(unittest.TestCase):
+    """On Windows a bare "bash" starts WSL's bash.exe in System32 (CreateProcess looks there
+    before PATH), which can't read C:/ paths. Command steps must run Git for Windows' bash."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.repo = build_fixture("base", Path(self._tmp.name))
+        self.git = SubprocessGit.discover(self.repo)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_bash_is_the_one_that_comes_with_git_on_windows(self):
+        bash = self.git.bash()
+        if os.name == "nt":
+            self.assertTrue(Path(bash).is_file(), bash)
+            self.assertNotIn("system32", bash.lower())
+        else:
+            self.assertEqual(bash, "bash")
+
+    def test_a_command_step_runs_with_that_bash(self):
+        step = CommandStep(name="where", stage=Stage.VERIFY, command="echo ran in $OSTYPE",
+                           top=self.repo, git=self.git)
+        result = step.run(RunContext(component="core", head=self.git.head()))
+        self.assertTrue(result.summary.startswith("ran in "), result.summary)
+        if os.name == "nt":
+            self.assertIn(result.summary, ("ran in msys", "ran in cygwin"))

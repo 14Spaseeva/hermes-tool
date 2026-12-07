@@ -45,6 +45,10 @@ class CommandStep(BaseStep):
         ctx.head = self.git.head()
         return result
 
+    def _shell(self) -> str:
+        # Plain "bash" means Git's bash on Windows; a path or another shell is used as given.
+        return self.git.bash() if self.shell == "bash" and self.git is not None else self.shell
+
     def _execute(self, template: str, ctx: RunContext) -> StepResult:
         command = fill(template, ctx)
         with tempfile.TemporaryDirectory(prefix="hermes-step-") as tmp:
@@ -54,7 +58,7 @@ class CommandStep(BaseStep):
             output.touch()
             try:
                 done = subprocess.run(
-                    [self.shell, "-c", command],
+                    [self._shell(), "-c", command],
                     cwd=self.top,
                     env=_environment(ctx, changelog, output),
                     capture_output=True,
