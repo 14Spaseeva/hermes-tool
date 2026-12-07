@@ -20,6 +20,24 @@ is in [docs/examples/pipeline.toml](../examples/pipeline.toml).
   `before:`/`after:`. A step is a shell command in the repository's `.hermes/pipeline.toml`, a
   Python step found through the `hermes.steps` entry point, or a built-in. With no config, the
   pipeline is exactly today's `release --apply`.
+- **The config keys** (the file format itself is still open, see Consequences):
+  - top level: `schema` (the config's format version, starting at `1`, so hermes can refuse or
+    migrate a config it doesn't understand), `[defaults]` (`shell`, `timeout`, applied to every
+    command step) and a list of `[[step]]` tables
+  - each step: `name`, `stage`, and one of `run` (a shell command) or `uses` (a built-in
+    `hermes/<name>` or a package step `<owner>/<name>`) with its settings in `with`; optional
+    `before`/`after` (another step's name, in the same stage), `when` (for now only
+    `component = [...]`), `preview` (the dry-run command; without it the preview only shows
+    `run`), `irreversible`, `always` (run on every retry), `enabled` (default `true`) and
+    `timeout` (overrides the default)
+  - placeholders in `run`, `preview` and `with`: `{component}`, `{version}`, `{tag}`, `{head}`,
+    `{steps.<step>.<key>}` (an output of an earlier step) and, in `on-failure` steps only,
+    `{failed_step}`
+  - commands get the same values as `HERMES_COMPONENT`, `HERMES_VERSION`, `HERMES_TAG`,
+    `HERMES_HEAD`, `HERMES_DRY_RUN` and `HERMES_CHANGELOG_FILE`, and pass outputs on by writing
+    `key=value` lines to `$HERMES_OUTPUT`
+  - built-in steps take their own `with` settings; for example `hermes/push-tag` takes
+    `remote` and `branch` (also push the branch, so a `prepare` commit reaches the remote)
 - **The built-in `tag` step calls `app.release`**, so ADRs 0002–0008 hold on every path. The
   built-ins `check-tree`, `plan` and `tag` can't be switched off.
 - **Every step has a preview** (dry run, no side effects, fails if the real run would) **and is
@@ -78,3 +96,4 @@ is in [docs/examples/pipeline.toml](../examples/pipeline.toml).
 
 ## History
 - 2026-12-07: proposed.
+- 2026-12-07: config keys added, from the example in `docs/examples/pipeline.toml`.
