@@ -155,6 +155,7 @@ I set up the gates, but in practice I relied on the reviewer agent and the tests
 | `6ce31bc` | ADR 0008 accepted and implemented |
 | — | This file updated; `hermes` released as `v0.1.1` |
 | `638d3f3` | After the time box: S6 (part 1) `hermes status [--json]`, proposal 0001 and ADR 0009 (release UI and pipeline) |
+| `e6e8f7c` | S6 (part 2): `--json` on `next-version`, `changelog`, `release`; S6 done |
 
 ## Transcripts
 
