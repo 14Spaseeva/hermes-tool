@@ -85,5 +85,27 @@ class UndoTheTag(_Case):
         self.assertEqual(git(repo, "tag", "-l", "core/v2.0.0"), "core/v2.0.0")
 
 
+class RerunTheTagOnAResumedRelease(_Case):
+    def test_the_tag_this_release_made_is_still_undone(self):
+        # The attempt made the tag, then a later step failed. The retry repeats `tag`
+        # (--rerun tag) and fails again: the tag is this release's, so it's removed.
+        from hermes.pipeline import FileRecords
+
+        repo = build_fixture("base", self.tmp)
+        port = SubprocessGit.discover(repo)
+        records = FileRecords(port.git_dir() / "hermes" / "runs")
+        steps = default_steps(port, "core") + [_FailingPublish("upload", Stage.PUBLISH)]
+        # First attempt: interrupted after `tag` (the record says `running`).
+        first = default_steps(port, "core")
+        report = run_pipeline(first, RunContext("core", port.head()), apply=True, records=records)
+        self.assertEqual(report.outcome, "passed")
+        [path] = records.directory.glob("*.json")
+        path.write_text(path.read_text().replace('"status": "passed"', '"status": "running"'))
+        report = run_pipeline(steps, RunContext("core", port.head()), apply=True, records=records,
+                              rerun=frozenset({"tag"}))
+        self.assertEqual(report.failed_step, "upload")
+        self.assertEqual(git(repo, "tag", "-l", "core/v2.0.0"), "")
+
+
 if __name__ == "__main__":
     unittest.main()

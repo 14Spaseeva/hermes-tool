@@ -320,6 +320,25 @@ class PassedStepsDontRunAgain(unittest.TestCase):
         self.assertIn("run changelog", log)
         self.assertIn("run test", log)  # it passed on c2; HEAD is c3 now
 
+    def test_a_step_that_passed_before_the_commit_isnt_repeated_after_it(self):
+        # `lint` passed on c1, then `changelog` committed c2, then `slack` failed. HEAD is c2,
+        # which `lint`'s run led to: it counts as passed. From c1 it does too; `changelog` doesn't.
+        def pipeline(log):
+            p = self.pipeline(log, fail_slack=False)
+            p.insert(2, Fake(name="lint", stage=PR, log=log))
+            return p
+
+        for head, runs_changelog in (("c2", False), ("c1", True)):
+            with self.subTest(head=head):
+                records = MemoryRecords()
+                first = pipeline([])
+                first[-2].fail = True  # `slack`
+                run_pipeline(first, ctx("c1"), apply=True, records=records)
+                log = []
+                run_pipeline(pipeline(log), ctx(head), apply=True, records=records)
+                self.assertNotIn("run lint", log)
+                self.assertEqual("run changelog" in log, runs_changelog)
+
     def test_undo_follows_pipeline_order_even_after_a_step_ran_again(self):
         # Retry runs `changelog` again (--rerun), then `slack` fails after `push`: nothing
         # before the irreversible `push` may be undone.
@@ -357,6 +376,12 @@ class PassedStepsDontRunAgain(unittest.TestCase):
         run_pipeline(self.pipeline(log, fail_slack=False), ctx("c2"), apply=True, records=records)
         self.assertNotIn("run changelog", log)
         self.assertIn("run tag", log)
+
+    def test_a_failing_finally_reports_a_step_failure(self):
+        pipeline = self.pipeline([], fail_slack=False)
+        pipeline[-1].fail = True
+        report = run_pipeline(pipeline, ctx("c1"), apply=True)
+        self.assertIsInstance(report.error, StepFailed)
 
     def test_a_failing_finally_doesnt_reopen_a_finished_release(self):
         records = MemoryRecords()

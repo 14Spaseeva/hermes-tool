@@ -154,7 +154,9 @@ def _run(git: SubprocessGit, args: argparse.Namespace) -> int:
         rerun=ALL if "all" in rerun else frozenset(rerun),
     )
     warned = set()
-    for warning in [w for step in report.steps for w in step.warnings] + report.warnings:
+    # Like `release`, a refused run gives only its error, not the plan's commit warnings.
+    step_warnings = [] if report.outcome == "failed" else [w for s in report.steps for w in s.warnings]
+    for warning in step_warnings + report.warnings:
         if warning not in warned:
             warned.add(warning)
             print(f"warning: {warning}", file=sys.stderr)

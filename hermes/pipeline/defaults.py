@@ -13,7 +13,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from hermes import app
-from hermes.core.changelog import render
 from hermes.pipeline.model import BaseStep, RunContext, Stage, StepResult, Stop
 
 NOT_NEEDED = "not needed: nothing will be written"
@@ -79,8 +78,13 @@ class CheckIdentity(_Default):
     def run(self, ctx: RunContext) -> StepResult:
         if self.release.noop(ctx) is not None:
             return StepResult(NOT_NEEDED)
-        self.release.git.check_identity()  # raises the git layer's MissingIdentity
-        return StepResult("committer identity set")
+        # `release`'s own dry run: its checks, in its order (ADR 0007) - uncommitted changes,
+        # the version tag on another commit, then the identity - so the first refusal is the
+        # one `release` would give.
+        result = app.release(self.release.git, self.release.component, apply=False)
+        if result.outcome is app.Outcome.WOULD_CREATE:
+            return StepResult("committer identity set")
+        return StepResult(NOT_NEEDED)
 
 
 @dataclass
@@ -105,7 +109,7 @@ class Plan(_Default):
         ctx.plan = release_plan
         ctx.version = str(release_plan.next)
         ctx.tag = f"{component}/v{release_plan.next}"
-        ctx.changelog = render(component, release_plan)
+        ctx.changelog = app.changelog_text(component, release_plan)
         return StepResult(
             f"{release_plan.current} -> {release_plan.next}",
             {"version": ctx.version, "tag": ctx.tag},
@@ -128,8 +132,10 @@ class Tag(_Default):
             return StepResult(f"created tag {result.tag} at {result.head}", {**outputs, "created": "yes"})
         if result.outcome is app.Outcome.WOULD_CREATE:
             return StepResult(f"would create tag {result.tag} at {result.head}", {**outputs, "created": "no"})
-        # Continuing an attempt whose tag is already on HEAD (see Plan).
-        return StepResult(f"{result.tag} already on HEAD ({result.head})", {**outputs, "created": "no"})
+        # Continuing an attempt whose tag is already on HEAD (see Plan): this release made it,
+        # so a later failure still undoes it.
+        made = "yes" if result.tag == ctx.resume_tag else "no"
+        return StepResult(f"{result.tag} already on HEAD ({result.head})", {**outputs, "created": made})
 
     def undo(self, ctx: RunContext) -> None:
         made = ctx.outputs.get(self.name, {})

@@ -304,7 +304,7 @@ python3 -m unittest discover -s tests -t . -v
 ```
 
 ```
-Ran 224 tests in 88.0s
+Ran 229 tests in 89.2s
 
 OK
 ```
@@ -315,9 +315,9 @@ bash and git. They never touch a local `fixture/`. Each test builds a fresh repo
 
 | Folder | Tests | What |
 |---|---|---|
-| `tests/acceptance/` | 113 | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures (the expected outputs live here), plus the tool's own version, release-tag check and README download link |
-| `tests/git/` | 32 | git edge cases, at least one per pitfall in [AGENTS.md](AGENTS.md): lightweight, nested and unreachable tags, merges, subdirectories, detached HEAD, shallow clones, empty repos |
-| `tests/unit/` | 79 | the pure core: semver, Conventional Commits, bumps, changelog rendering; the release pipeline engine and its run records, with fake steps |
+| `tests/acceptance/` | 115 | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures (the expected outputs live here), plus the tool's own version, release-tag check and README download link |
+| `tests/git/` | 33 | git edge cases, at least one per pitfall in [AGENTS.md](AGENTS.md): lightweight, nested and unreachable tags, merges, subdirectories, detached HEAD, shallow clones, empty repos |
+| `tests/unit/` | 81 | the pure core: semver, Conventional Commits, bumps, changelog rendering; the release pipeline engine and its run records, with fake steps |
 
 To try things by hand, build a fixture: `./make-fixture.sh fixture [base|hotfix|prerelease]`.
 

@@ -15,6 +15,7 @@ from hermes.pipeline.model import (
     RunContext,
     RunReport,
     Stage,
+    StepFailed,
     StepRecord,
     Stop,
 )
@@ -100,6 +101,7 @@ class _Run:
             ctx.resume_tag = self.earlier.tag
         self.attempt = self.earlier or Attempt.start(ctx.component, ctx.head)
         self.passed_this_run: list[str] = []
+        self.led_here = _led_to(self.earlier, ctx.head)
 
     def execute(self) -> RunReport:
         for step in (s for s in self.ordered if s.stage in MAIN_STAGES):
@@ -116,7 +118,7 @@ class _Run:
             if not self._side_step(step) and self.report.outcome != "failed":
                 self.report.outcome = "failed"
                 self.report.failed_step = step.name
-                self.report.error = Exception(self.record_of[step.name].summary)
+                self.report.error = StepFailed(self.record_of[step.name].summary)
         self.attempt.status = main_outcome if main_outcome in ("passed", "failed") else "stopped"
         self._save()
         return self.report
@@ -169,8 +171,9 @@ class _Run:
         earlier = self.attempt.passed.get(step.name)
         if earlier is None or earlier.fingerprint != step.fingerprint():
             return None
-        # Only where the step left HEAD: from any other commit its effect (a commit) is missing.
-        if earlier.after != self.ctx.head:
+        # Only steps whose work led to where this run started: from any other commit, a step's
+        # effect (a commit) is missing.
+        if step.name not in self.led_here:
             return None
         return earlier
 
@@ -235,3 +238,17 @@ class _Run:
             warning = f"run record not saved: {error}"
             if warning not in self.report.warnings:
                 self.report.warnings.append(warning)
+
+
+def _led_to(attempt: Attempt | None, head: str) -> set[str]:
+    """The passed steps of `attempt` whose work led to `head`.
+
+    Steps passed in order, each leaving HEAD on some commit. Those up to the last one that left
+    HEAD on `head` (or, from the base commit, those before the first commit) led here; the steps
+    after it built on a commit this run doesn't have.
+    """
+    if attempt is None:
+        return set()
+    passed = list(attempt.passed.items())
+    last = max((i for i, (_, step) in enumerate(passed) if step.after == head), default=-1)
+    return {name for name, _ in passed[: last + 1]}

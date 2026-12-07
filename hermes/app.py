@@ -96,6 +96,11 @@ class ReleaseResult:
     tag: str | None = None
 
 
+def changelog_text(component: str, release_plan: ReleasePlan) -> str:
+    """The Markdown changelog of a release (ADR 0004), for layers above `app`."""
+    return render(component, release_plan)
+
+
 def plan(git: GitPort, component: str) -> ReleasePlan:
     """Whether to release, and the version (ADRs 0002 and 0006)."""
     return _plan(git, component, for_changelog=False)[0]

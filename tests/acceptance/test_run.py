@@ -167,6 +167,33 @@ class ChecksKeepTheReleaseRules(_Base):
         self.assertIn("nope", result.stderr)
 
 
+class SameErrorsAsRelease(_Base):
+    """Errors and stderr match `release`, in `release`'s check order (ADR 0007)."""
+
+    def tag_elsewhere(self):
+        # core/v2.0.0 on a side branch, not reachable from HEAD: releasing core needs that name.
+        git(self.repo, "switch", "-q", "-c", "side")
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "chore: side work")
+        git(self.repo, "tag", "-a", "core/v2.0.0", "-m", "Release core/v2.0.0")
+        git(self.repo, "switch", "-q", "main")
+
+    def assertSameAsRelease(self, *args, env=None):
+        expected = run_cli(self.repo, "release", "core", *args, env=env)
+        result = run_cli(self.repo, "run", "core", *args, env=env)
+        self.assertEqual((result.code, result.stderr), (expected.code, expected.stderr))
+
+    def test_tag_elsewhere_is_reported_before_a_missing_identity(self):
+        self.tag_elsewhere()
+        for apply in ((), ("--apply",)):
+            with self.subTest(apply=apply):
+                self.assertSameAsRelease(*apply, env=NO_IDENTITY)
+
+    def test_a_refusal_prints_no_commit_warnings(self):
+        # core has a non-conventional commit; `release` refuses before warning about it.
+        self.tag_elsewhere()
+        self.assertSameAsRelease("--apply")
+
+
 class TagOnAnotherBranch(_Base):
     scenario = "hotfix"
 
