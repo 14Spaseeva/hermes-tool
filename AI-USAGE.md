@@ -25,6 +25,10 @@
   - `release` with nothing to release
   - the version after a prerelease, including the `0.0.0-rc` edge case the reviewer found
   - the order of `release`'s checks (already released before dirty tree), which the reviewer raised
+
+  After the time box, a code review raised the changelog after a prerelease; it became
+  ADR 0008 (count from the last final release). Bug fixes that change an ADR are now recorded
+  as a proposal inside that ADR, not as a new one, and every ADR ends with a History section.
 - **Approval of the plan** ([docs/plan.md](docs/plan.md)) and of every commit. I told it to
   commit straight to `main` after its default of feature branches got in my way.
 
@@ -97,7 +101,9 @@
 | A missing `git` binary was reported as "not a git repository" with the wrong exit code; a broken HEAD as "no commits yet" | Reviewer; tests reproduced both |
 | Porcelain parsing missed renames reported in git's worktree column; a missing committer identity surfaced as git's raw `fatal:` text, and only on `--apply` | Reviewer; reproduced in a scratch repo, then tests |
 | It told me a test had *caught* git's tag cleanup stripping `#` headings, but the fix was written in from the start | It corrected itself in the next message |
-| The `reviewer` subagent wasn't available because the session ran in the parent folder | The tool call failed; a general-purpose agent with the same instructions was used |
+| The `reviewer` subagent wasn't available because the session ran in the parent folder (on 2026-12-07 again, and the `/adr` skill too) | The tool call failed; a general-purpose agent with the same instructions was used. On 2026-12-07 the checks were done by hand and the skill's steps followed from its file |
+| The commit range was `<highest-tag>..HEAD` (in pitfall 5 and in the code), so a hotfix released on a maintenance branch and merged back was released again; no test covered it | A code review after the time box; a test reproduced it first, then the fix (ADR 0002, proposal 1) |
+| A commit landed on `docs/release-ui-proposal`: another agent had switched the shared checkout to that branch between two turns, and the branch wasn't checked before committing | The AI noticed right after the commit and asked; `main` was fast-forwarded to it without touching the other agent's checkout. Since then it works on `main` in a separate worktree |
 | The first draft of this file overclaimed: it listed the tag cleanup as a bug a test found, said transcripts were "included", and said in my voice that I had checked it | The S5 reviewer |
 
 A real bug that a planned test found in code that otherwise looked done: a **shallow clone
@@ -144,6 +150,10 @@ I set up the gates, but in practice I relied on the reviewer agent and the tests
 | `d89147b` | ADRs 0001, 0002, 0004–0006 accepted |
 | `c22809a` | `hermes --version`, release-tag check script with tests, README install from GitHub Releases; tagged `v0.1.0` |
 | — | **2026-12-04 20:48 CET: the 90-minute time box is over. I stopped the work here myself.** What's not done is listed under "Status and next steps" in the README. |
+| `0372c74` | 2026-12-07, review fix: a merged-back hotfix was released again; ADR 0002 proposal 1, accepted |
+| `4a90808` | ADR 0008 proposed (changelog after a prerelease); `/adr` skill: bug fixes as proposals inside the ADR, History sections |
+| `6ce31bc` | ADR 0008 accepted and implemented |
+| — | This file updated; `hermes` released as `v0.1.1` |
 
 ## Transcripts
 
