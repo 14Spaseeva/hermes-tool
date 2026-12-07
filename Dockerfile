@@ -22,8 +22,21 @@ ARG HERMES_VERSION=""
 LABEL org.opencontainers.image.source="https://github.com/14Spaseeva/hermes-tool" \
       org.opencontainers.image.description="hermes: next version, changelog and release tags for the components of a git monorepo" \
       org.opencontainers.image.version="$HERMES_VERSION"
+# gh (the GitHub CLI) for the optional `hermes/github-release` step, from GitHub's own apt
+# repository as https://cli.github.com documents. It logs in from GH_TOKEN; hermes stores no
+# credentials. curl is only needed to fetch the keyring, so it is removed again.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git openssh-client \
+ && apt-get install -y --no-install-recommends git openssh-client ca-certificates curl \
+ && install -d -m 755 /etc/apt/keyrings \
+ && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+      -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+ && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+ && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+      > /etc/apt/sources.list.d/github-cli.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends gh \
+ && apt-get purge -y curl \
+ && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /dist/*.whl /tmp/
 # The mounted repository belongs to the host user, not root; without safe.directory git refuses

@@ -17,6 +17,7 @@
 #   HERMES_SSH_KNOWN_HOSTS  known_hosts lines for its host; for github.com they're fetched from
 #                           https://api.github.com/meta when unset
 #   HERMES_GIT_NAME, HERMES_GIT_EMAIL  who commits and tags (default: hermes staging)
+#   GH_TOKEN                for a `hermes/github-release` step: gh (in the image) logs in with it
 set -euo pipefail
 
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"

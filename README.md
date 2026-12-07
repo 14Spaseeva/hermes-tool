@@ -374,7 +374,9 @@ the fixture: full history, its own `.hermes/pipeline.toml`. Over SSH it needs `H
 the private half of a **deploy key for that one repository** (`\n` in the value is read as a
 line break). For github.com the host keys come from GitHub's API; for another host set
 `HERMES_SSH_KNOWN_HOSTS`. `HERMES_REPO_BRANCH`, `HERMES_GIT_NAME` and `HERMES_GIT_EMAIL` are
-optional. Steps can push (`GIT_SSH_COMMAND` is set) but don't see the key. With a write key,
+optional. Steps can push (`GIT_SSH_COMMAND` is set) but don't see the key. The image has
+`gh`, so a `hermes/github-release` step works when `GH_TOKEN` is set (a token that can create
+releases in that repository); without it, previews still pass and a real run fails at that step. With a write key,
 anyone holding the token can push tags to that repository: keep the token secret, or set
 `HERMES_READ_ONLY=1`.
 

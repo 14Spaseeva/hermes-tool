@@ -129,6 +129,8 @@ jobs:
           bash make-fixture.sh "$RUNNER_TEMP/demo"
           test "$(docker run --rm hermes-tool:ci --version)" = "hermes ${{ steps.version.outputs.version }}"
           test "$(docker run --rm -v "$RUNNER_TEMP/demo:/repo" hermes-tool:ci next-version core)" = "2.0.0"
+          # The optional github-release step needs gh in the image.
+          docker run --rm --entrypoint gh hermes-tool:ci --version
       - name: Smoke-test the staging UI (what Render runs)
         run: |
           docker run -d --name staging -p 8080:8080 -e HERMES_UI_TOKEN=ci-staging-token-0123456789 hermes-tool:ci staging

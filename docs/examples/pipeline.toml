@@ -6,7 +6,8 @@
 # not part of hermes.
 #
 # Every key here works: `run` steps (S8), optional built-ins `hermes/...` and package steps
-# (S10). `github-release` needs the `gh` CLI, logged in; without it the preview fails.
+# (S10). `github-release` needs the `gh` CLI, logged in (GH_TOKEN works); without it the
+# preview fails. The hermes container image includes `gh`.
 #
 # Default steps run without being listed here:
 #   preflight  check-shallow, check-tree, check-identity   (run on every run and every retry)
