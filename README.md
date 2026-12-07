@@ -222,6 +222,7 @@ $ hermes changelog core
 | `hermes release <c>` | `would create tag …` | Dry run: changes nothing |
 | `hermes release <c> --apply` | `created tag …` | Creates the annotated tag on HEAD |
 | `hermes run <c> [--apply]` | one line per pipeline step, then the line `release` prints | The release pipeline (ADR 0009). With no config it does exactly what `release` does, same exit codes. `--apply` keeps a run record in `.git/hermes/runs/`; a retry skips steps that passed in the same release (`--rerun STEP` or `--rerun all` to repeat them) |
+| `hermes run --all [--apply] [--stop-on-failure]` | each component's steps under `== <component>`, then one summary line | "Release all": one run per component, one at a time, in name order. A failure stops only that component (its error goes to stderr as `error: <component>: …`) unless `--stop-on-failure`; exit 1 if any failed. Running it again after a failure finishes what's left. `--json` gives `{"outcome", "runs": [...]}` |
 | `hermes run` with `.hermes/pipeline.toml` | as above, with the repository's own steps | Command steps (`run`, `preview`, `when`, `timeout`, placeholders, `HERMES_*` variables, `$HERMES_OUTPUT`) in any stage, optional built-ins (`uses = "hermes/changelog-file"`, `hermes/push-tag`, `hermes/github-release`) and steps from installed packages (`uses = "<owner>/<name>"`, entry point group `hermes.steps`): see [docs/examples/pipeline.toml](docs/examples/pipeline.toml), proposal 0001 and ADR 0010. A bad config is a usage error (exit 2) |
 | `hermes ui [--host H] [--port N] [--open] [--read-only]` | the page's URL, with its token | The release UI (S9): dashboard, preview, one-click release with live steps, retry, history. Listens on 127.0.0.1 unless `--host` says otherwise; every request needs the token (set it with `HERMES_UI_TOKEN`, 20+ characters, or get a random one). `--read-only` allows previews only. See "Release UI" |
 | `hermes status` | a table: each component, its current version (`-` if never released) and its next one (`none` if nothing to release) | Reads only; works on a dirty tree |
@@ -309,7 +310,7 @@ python3 -m unittest discover -s tests -t . -v
 ```
 
 ```
-Ran 317 tests in 82.3s
+Ran 331 tests in 95.0s
 
 OK
 ```
@@ -320,7 +321,7 @@ bash and git. They never touch a local `fixture/`. Each test builds a fresh repo
 
 | Folder | Tests | What |
 |---|---|---|
-| `tests/acceptance/` | 175 | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures (the expected outputs live here), `hermes ui`'s JSON API and the staging script driven over HTTP, plus the tool's own version, release-tag check and README download link |
+| `tests/acceptance/` | 189 | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures (the expected outputs live here), `hermes ui`'s JSON API and the staging script driven over HTTP, plus the tool's own version, release-tag check and README download link |
 | `tests/git/` | 35 | git edge cases, at least one per pitfall in [AGENTS.md](AGENTS.md): lightweight, nested and unreachable tags, merges, subdirectories, detached HEAD, shallow clones, empty repos |
 | `tests/unit/` | 107 | the pure core: semver, Conventional Commits, bumps, changelog rendering; the release pipeline engine and its run records, with fake steps |
 
@@ -355,7 +356,7 @@ CI runs the tests and builds the wheel. Then
 ## Release UI
 
 `hermes ui` serves one page and a small JSON API from the Python standard library. **Release**
-always previews first and only starts if every step can be done; the run's steps appear as
+(and **Release all**, one run per component) always previews first and only starts if every step can be done; the run's steps appear as
 they happen, a failed run has **Retry** (steps that passed don't run again), and **History**
 lists past runs from `.git/hermes/runs/`. One run at a time per server.
 

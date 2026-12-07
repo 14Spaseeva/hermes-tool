@@ -19,6 +19,7 @@ from importlib import resources
 from urllib.parse import parse_qs, urlsplit
 
 from hermes.pipeline import ALL, ConfigError, FileRecords, RunContext, run_pipeline, views
+from hermes.pipeline.batch import run_all, step_names
 from hermes.pipeline.build import UnknownComponent, pipeline_steps
 
 MIN_TOKEN = 20
@@ -109,6 +110,27 @@ class Ui:
         except ConfigError as error:
             raise ApiError(HTTPStatus.BAD_REQUEST, str(error)) from None
 
+    def preview_all(self) -> dict:
+        try:
+            runs = run_all(self.git, apply=False)
+        except ConfigError as error:
+            raise ApiError(HTTPStatus.BAD_REQUEST, str(error)) from None
+        return self._all_result(runs, apply=False)
+
+    def _all_result(self, runs, *, apply: bool) -> dict:
+        result = views.all_json(runs, apply=apply)
+        result["component"] = "all"
+        result["message"] = views.all_message(result, apply=apply)
+        warnings: list[str] = []
+        for run, shown in zip(runs, result["runs"]):
+            if run.report is None:
+                continue
+            shown["message"] = views.run_message(shown["outcome"], shown["tag"], run.head, run.report)
+            shown["changelog"] = run.ctx.changelog if shown["outcome"] in ("would_create", "created") else None
+            warnings += [w for w in views.run_warnings(run.report) if w not in warnings]
+        result["warnings"] = warnings
+        return result
+
     def preview(self, component: object) -> dict:
         steps = self._steps(component)
         ctx = RunContext(component=component, head=self.git.head())
@@ -123,7 +145,7 @@ class Ui:
         result["changelog"] = ctx.changelog if result["outcome"] in ("would_create", "created") else None
         return result
 
-    def start(self, component: object, rerun: object = None) -> LiveRun:
+    def start(self, component: object, rerun: object = None, *, all_components: bool = False) -> LiveRun:
         if self.read_only:
             raise ApiError(HTTPStatus.FORBIDDEN, "this server is read-only (--read-only): previews only")
         if rerun is None:
@@ -134,15 +156,38 @@ class Ui:
             if self._active is not None and not self._active.done:
                 raise ApiError(HTTPStatus.CONFLICT,
                                f"run {self._active.id} ({self._active.component}) is still running")
-            steps = self._steps(component)
-            unknown = sorted(set(rerun) - {s.name for s in steps} - {"all"})
+            if all_components:
+                try:
+                    names = step_names(self.git)
+                except ConfigError as error:
+                    raise ApiError(HTTPStatus.BAD_REQUEST, str(error)) from None
+                steps, component = None, "all"
+            else:
+                steps = self._steps(component)
+                names = {s.name for s in steps}
+            unknown = sorted(set(rerun) - names - {"all"})
             if unknown:
                 raise ApiError(HTTPStatus.BAD_REQUEST, f"rerun: no step named {', '.join(unknown)}")
             run = LiveRun(component)
             self.runs[run.id] = run
             self._active = run
-        threading.Thread(target=self._execute, args=(run, steps, rerun), daemon=True).start()
+        target = self._execute_all if all_components else self._execute
+        threading.Thread(target=target, args=(run, steps, rerun), daemon=True).start()
         return run
+
+    def _execute_all(self, run: LiveRun, _steps, rerun: list[str]) -> None:
+        try:
+            runs = run_all(
+                self.git, apply=True, rerun=rerun,
+                on_start=lambda component: run.add("component", {"component": component}),
+                on_step=lambda component, record: run.add("step", {"component": component,
+                                                                    **views.step_json(record)}),
+            )
+            result = self._all_result(runs, apply=True)
+        except Exception as error:  # the run must always finish, or the page waits forever
+            result = {"component": "all", "outcome": "failed", "runs": [],
+                      "message": f"hermes failed: {error}", "warnings": []}
+        run.finish(result)
 
     def _execute(self, run: LiveRun, steps, rerun: list[str]) -> None:
         try:
@@ -160,7 +205,10 @@ class Ui:
         run.finish(result)
 
     def retry(self, run_id: str) -> LiveRun:
-        return self.start(self.run(run_id).component)
+        component = self.run(run_id).component
+        if component == "all":
+            return self.start(None, all_components=True)
+        return self.start(component)
 
     def run(self, run_id: str) -> LiveRun:
         run = self.runs.get(run_id)
@@ -231,12 +279,15 @@ class _Handler(BaseHTTPRequestHandler):
         if route == ("GET", "status"):
             return self._json(HTTPStatus.OK, ui.status())
         if route == ("POST", "preview"):
-            return self._json(HTTPStatus.OK, ui.preview(self._body().get("component")))
+            body = self._body()
+            if self._all(body):
+                return self._json(HTTPStatus.OK, ui.preview_all())
+            return self._json(HTTPStatus.OK, ui.preview(body.get("component")))
         if route == ("GET", "runs"):
             return self._json(HTTPStatus.OK, ui.history())
         if route == ("POST", "runs"):
             body = self._body()
-            run = ui.start(body.get("component"), body.get("rerun"))
+            run = ui.start(body.get("component"), body.get("rerun"), all_components=self._all(body))
             return self._json(HTTPStatus.ACCEPTED, {"id": run.id, "component": run.component})
         if len(route) == 3 and route[:2] == ("GET", "runs"):
             return self._json(HTTPStatus.OK, ui.run(route[2]).json())
@@ -246,6 +297,16 @@ class _Handler(BaseHTTPRequestHandler):
             run = ui.retry(route[2])
             return self._json(HTTPStatus.ACCEPTED, {"id": run.id, "component": run.component})
         raise ApiError(HTTPStatus.NOT_FOUND, f"no API {method} {path}")
+
+    @staticmethod
+    def _all(body: dict) -> bool:
+        """`{"all": true}` is "Release all"; it names no component."""
+        value = body.get("all", False)
+        if not isinstance(value, bool):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "`all` must be true or false")
+        if value and "component" in body:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "give a component or `all`, not both")
+        return value
 
     def _body(self) -> dict:
         length = int(self.headers.get("Content-Length") or 0)

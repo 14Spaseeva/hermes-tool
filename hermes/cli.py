@@ -15,6 +15,7 @@ from pathlib import Path
 from hermes import __version__, app
 from hermes.pipeline import ALL, ConfigError, FileRecords, RunContext, StepFailed, run_pipeline
 from hermes.pipeline import views
+from hermes.pipeline.batch import run_all, step_names
 from hermes.pipeline.build import pipeline_steps
 from hermes.core.changelog import render
 from hermes.core.versioning import ReleasePlan
@@ -118,7 +119,59 @@ _STATUS_WORD = {
 }
 
 
+def _print_steps(report) -> None:
+    width = max(len(s.name) for s in report.steps)
+    for s in report.steps:
+        print(f"{s.stage.value:<10} {s.name:<{width}}  {_STATUS_WORD[s.status]:<4}  {s.summary}".rstrip())
+
+
+def _run_all(git: SubprocessGit, args: argparse.Namespace) -> int:
+    rerun = args.rerun or []
+    if rerun:
+        names = step_names(git)
+        unknown = sorted(set(rerun) - names - {"all"})
+        if unknown:
+            print(f"error: --rerun: no step named {', '.join(unknown)} (steps: {', '.join(sorted(names))})",
+                  file=sys.stderr)
+            return EXIT_USAGE
+    runs = run_all(git, apply=args.apply, rerun=rerun, stop_on_failure=args.stop_on_failure)
+    result = views.all_json(runs, apply=args.apply)
+    warned = []
+    for run in runs:
+        if run.report is None:
+            continue
+        for warning in views.run_warnings(run.report):
+            if warning not in warned:
+                warned.append(warning)
+                print(f"warning: {warning}", file=sys.stderr)
+        if run.failed:
+            print(f"error: {run.component}: {views.error_message(run.report.error)}", file=sys.stderr)
+    if args.json:
+        _print_json(result)
+    else:
+        for run, shown in zip(runs, result["runs"]):
+            print(f"== {run.component}")
+            if run.report is None:
+                print("not started: an earlier component failed (--stop-on-failure)")
+                continue
+            _print_steps(run.report)
+            if not run.failed:
+                print(views.run_message(shown["outcome"], shown["tag"], run.head, run.report))
+            print()
+        print(views.all_message(result, apply=args.apply))
+    return EXIT_FAILED if result["outcome"] == "failed" else EXIT_OK
+
+
 def _run(git: SubprocessGit, args: argparse.Namespace) -> int:
+    if (args.component is None) == (not args.all):
+        print("error: give a component or --all, not both", file=sys.stderr) if args.all else \
+            print("error: give a component, or --all for every component", file=sys.stderr)
+        return EXIT_USAGE
+    if args.stop_on_failure and not args.all:
+        print("error: --stop-on-failure goes with --all", file=sys.stderr)
+        return EXIT_USAGE
+    if args.all:
+        return _run_all(git, args)
     app.require_component(git, args.component)
     steps = pipeline_steps(git, args.component)
     names = {step.name for step in steps}
@@ -141,9 +194,7 @@ def _run(git: SubprocessGit, args: argparse.Namespace) -> int:
     if args.json:
         _print_json(result)
     else:
-        width = max(len(s.name) for s in report.steps)
-        for s in report.steps:
-            print(f"{s.stage.value:<10} {s.name:<{width}}  {_STATUS_WORD[s.status]:<4}  {s.summary}".rstrip())
+        _print_steps(report)
     if result["outcome"] == "failed":
         # The step's own error, so the message and exit code are the ones `release` gives.
         error = report.error
@@ -211,7 +262,11 @@ def _parser() -> argparse.ArgumentParser:
     run = commands.add_parser(
         "run", help="run the release pipeline for a component (dry run unless --apply)"
     )
-    run.add_argument("component")
+    run.add_argument("component", nargs="?")
+    run.add_argument("--all", action="store_true",
+                     help="every component, one run each, in name order (Release all)")
+    run.add_argument("--stop-on-failure", action="store_true",
+                     help="with --all: stop at the first component that fails")
     run.add_argument("--apply", action="store_true", help="run the steps for real")
     run.add_argument("--json", action="store_true", help="print the run report as JSON")
     run.add_argument(

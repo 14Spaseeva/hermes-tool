@@ -77,7 +77,8 @@ class _Ui(unittest.TestCase):
         return found
 
     def release(self, component="core", **extra):
-        status, started = self.call("POST", "/api/runs", {"component": component, **extra})
+        body = {"component": component, **extra} if component else extra
+        status, started = self.call("POST", "/api/runs", body)
         self.assertEqual(status, 202, started)
         events = self.events(started["id"])
         self.assertEqual(events[-1][0], "done")
@@ -258,6 +259,38 @@ class OneClickRelease(_Ui):
         self.start()
         self.assertEqual(self.call("GET", "/api/runs/nope")[0], 404)
         self.assertEqual(self.call("POST", "/api/runs/nope/retry")[0], 404)
+
+
+class ReleaseAll(_Ui):
+    """"Release all" (proposal 0001): one run per component, in name order, one stream."""
+
+    def test_preview_all(self):
+        self.start()
+        status, body = self.call("POST", "/api/preview", {"all": True})
+        self.assertEqual(status, 200, body)
+        self.assertEqual([(r["component"], r["outcome"]) for r in body["runs"]],
+                         [("agent", "would_create"), ("cli", "would_create"), ("core", "would_create"),
+                          ("web", "nothing_to_release")])
+        self.assertEqual(body["message"], "would release 3 components; 1 has nothing to release")
+        self.assertTrue(body["runs"][2]["changelog"].startswith("## core 2.0.0\n"))
+        self.assertNotIn("core/v2.0.0", self.tags())
+
+    def test_release_all_streams_each_component(self):
+        self.start()
+        started, events, done = self.release(component=None, all=True)
+        self.assertEqual(started["component"], "all")
+        self.assertEqual(done["outcome"], "passed")
+        self.assertEqual(done["message"], "released 3 components; 1 has nothing to release")
+        self.assertEqual([e["component"] for k, e in events if k == "component"], ["agent", "cli", "core", "web"])
+        self.assertIn(("step", {"component": "cli", "stage": "tag", "name": "tag", "status": "running",
+                                "summary": ""}), events)
+        tags = set(git(self.repo, "tag", "--points-at", "HEAD").split())
+        self.assertEqual(tags, {"agent/v0.1.0", "cli/v3.0.0", "core/v2.0.0"})
+
+    def test_all_or_a_component(self):
+        self.start()
+        self.assertEqual(self.call("POST", "/api/preview", {"all": True, "component": "core"})[0], 400)
+        self.assertEqual(self.call("POST", "/api/runs", {"all": "yes"})[0], 400)
 
 
 class Retry(_Ui):

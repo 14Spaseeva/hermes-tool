@@ -96,3 +96,34 @@ def run_warnings(report: RunReport) -> list[str]:
         if warning not in found:
             found.append(warning)
     return found
+
+
+def all_json(runs, *, apply: bool) -> dict:
+    """"Release all": every component's run, in name order; `not_started` after a stop."""
+    found = []
+    for run in runs:
+        if run.report is None:
+            found.append({"component": run.component, "outcome": "not_started", "tag": None, "head": None,
+                          "point_of_no_return": None, "failed_step": None, "steps": []})
+        else:
+            found.append(run_json(run.component, run.report, run.ctx, apply=apply, head=run.head))
+    failed = any(r["outcome"] == "failed" for r in found)
+    return {"outcome": "failed" if failed else "passed", "runs": found}
+
+
+def all_message(result: dict, *, apply: bool) -> str:
+    """One line for "Release all": how many released, already released, nothing, failed."""
+    count = {}
+    for run in result["runs"]:
+        count[run["outcome"]] = count.get(run["outcome"], 0) + 1
+    done = count.get("created" if apply else "would_create", 0)
+    parts = [f"{'released' if apply else 'would release'} {done} component{'' if done == 1 else 's'}"]
+    for outcome, words in (("already_released", "already released"),
+                           ("nothing_to_release", "nothing to release"),
+                           ("failed", "failed"), ("not_started", "not started")):
+        n = count.get(outcome, 0)
+        if n and outcome == "nothing_to_release":
+            parts.append(f"{n} {'has' if n == 1 else 'have'} nothing to release")
+        elif n:
+            parts.append(f"{n} {words}")
+    return "; ".join(parts)

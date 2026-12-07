@@ -44,6 +44,7 @@
   @media (max-width: 800px) { .split { grid-template-columns: 1fr; } }
   ol.steps { list-style: none; padding: 0; margin: 0; }
   ol.steps li { display: grid; grid-template-columns: 1.5rem 6rem 9rem 1fr; gap: .5rem; padding: .2rem 0; }
+  ol.steps li.group { display: block; font-weight: 600; margin-top: .6rem; }
   ol.steps li.point { border-top: 2px dashed var(--bad); margin-top: .25rem; padding-top: .45rem; }
   .s-passed, .s-passed_earlier { color: var(--ok); }
   .s-failed { color: var(--bad); }
@@ -58,6 +59,7 @@
 <header>
   <h1>hermes</h1>
   <span class="facts" id="facts">loading…</span>
+  <span id="all-slot"></span>
   <nav>
     <button id="tab-dashboard" aria-pressed="true">Components</button>
     <button id="tab-history" aria-pressed="false">History</button>
@@ -166,6 +168,11 @@ async function loadStatus() {
          releaseButton(c.component, `Release ${c.component} ${c.next}`)]
       : el("span", { class: "muted" }, "nothing to release"))));
   $("components").replaceChildren(...rows);
+  const ready = status.components.filter((c) => c.next).length;
+  const all = releaseButton(null, `Release all (${ready})`);
+  all.onclick = () => previewAll(true);
+  if (!ready) { all.disabled = true; all.title = "nothing to release"; }
+  $("all-slot").replaceChildren(ready ? el("button", { onclick: () => previewAll(false) }, "Preview all") : "", " ", all);
   $("warnings").textContent = status.warnings.map((w) => `⚠ ${w}`).join("\n");
 }
 
@@ -177,7 +184,7 @@ function releaseButton(component, label) {
 }
 
 function stepRow(step, point) {
-  return el("li", { class: step.name === point ? "point" : "", "data-step": step.name },
+  return el("li", { class: step.name === point ? "point" : "" },
     el("span", { class: `s-${step.status}` }, MARK[step.status] || "?"),
     el("span", { class: "muted" }, step.stage),
     el("span", {}, step.name),
@@ -215,6 +222,37 @@ function release(component) {
   return preview(component, true);
 }
 
+// "Release all": one run per component, in name order; it too always previews first.
+async function previewAll(thenRelease) {
+  $("preview").hidden = false;
+  $("preview-title").textContent = "Preview: all components";
+  $("preview-steps").replaceChildren();
+  $("preview-changelog").textContent = "…";
+  $("preview-result").textContent = "";
+  let result;
+  try {
+    result = await api("POST", "/api/preview", { all: true });
+  } catch (error) {
+    $("preview-result").textContent = error.message;
+    return;
+  }
+  const rows = [];
+  for (const run of result.runs) {
+    rows.push(el("li", { class: "group" }, `${run.component} · ${run.message}`));
+    if (run.outcome === "would_create") rows.push(...run.steps.map((s) => stepRow(s, run.point_of_no_return)));
+  }
+  $("preview-steps").replaceChildren(...rows);
+  $("preview-changelog").textContent = result.runs.map((r) => r.changelog).filter(Boolean).join("\n") || "(nothing to release)";
+  $("preview-result").textContent = result.message;
+  const ok = result.outcome === "passed" && result.runs.some((r) => r.outcome === "would_create");
+  const button = releaseButton(null, "Release all");
+  button.onclick = () => start("/api/runs", { all: true }, "all");
+  if (!ok) { button.disabled = true; button.title = result.message; }
+  button.id = "preview-release";
+  $("preview-release").replaceWith(button);
+  if (thenRelease && ok && !button.disabled) return start("/api/runs", { all: true }, "all");
+}
+
 async function start(path, body, component) {
   let run;
   try {
@@ -232,23 +270,30 @@ function follow(id, component) {
   loadStatus();
   $("run").hidden = false;
   $("run-retry").hidden = true;
-  $("run-title").textContent = `Release ${component} · run ${id}`;
+  $("run-title").textContent = `Release ${component === "all" ? "all components" : component} · run ${id}`;
   $("run-steps").replaceChildren();
   $("run-result").textContent = "running…";
   const rows = new Map();
   const events = new EventSource(`/api/runs/${encodeURIComponent(id)}/events?token=${encodeURIComponent(token)}`);
+  events.addEventListener("component", (event) => {
+    $("run-steps").append(el("li", { class: "group" }, JSON.parse(event.data).component));
+  });
   events.addEventListener("step", (event) => {
     const step = JSON.parse(event.data);
+    const key = `${step.component || ""}/${step.name}`;
     const row = stepRow(step, null);
-    if (rows.has(step.name)) rows.get(step.name).replaceWith(row); else $("run-steps").append(row);
-    rows.set(step.name, row);
+    if (rows.has(key)) rows.get(key).replaceWith(row); else $("run-steps").append(row);
+    rows.set(key, row);
   });
   events.addEventListener("done", (event) => {
     events.close();
     const result = JSON.parse(event.data);
     busy = false;
     $("run-result").replaceChildren(el("span", { class: result.outcome === "failed" ? "s-failed" : "s-passed" },
-      result.message), ...result.warnings.map((w) => el("div", { class: "muted" }, `⚠ ${w}`)));
+      result.message),
+      ...(result.runs && component === "all" ? result.runs.map((r) => el("div", { class: r.outcome === "failed" ? "s-failed" : "muted" },
+        `${r.component}: ${r.message ?? r.outcome}`)) : []),
+      ...result.warnings.map((w) => el("div", { class: "muted" }, `⚠ ${w}`)));
     if (result.outcome === "failed") {
       $("run-retry").hidden = false;
       $("run-retry").disabled = Boolean(status && status.read_only);

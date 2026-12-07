@@ -290,8 +290,11 @@ class GithubRelease(_WithGh):
 
     def test_without_gh_the_preview_fails(self):
         self.use(GITHUB_RELEASE)
-        self.env["PATH"] = os.pathsep.join(
-            p for p in os.environ["PATH"].split(os.pathsep) if not (Path(p) / "gh").exists())
+        # Only git on PATH: dropping folders that hold a `gh` would also drop /usr/bin's git.
+        only_git = self.tmp / "only-git"
+        only_git.mkdir()
+        (only_git / "git").symlink_to(shutil.which("git"))
+        self.env["PATH"] = str(only_git)
         result, report = self.report()
         self.assertEqual(result.code, 1)
         self.assertIn("`gh`", self.step(report, "github-release")["summary"])

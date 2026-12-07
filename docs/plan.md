@@ -180,8 +180,10 @@ done (`tests/unit/test_config.py`, `tests/acceptance/test_pipeline_config.py`). 
 Render (`scripts/staging.sh`, `tests/acceptance/test_staging.py`, smoke-tested in CI's image
 job) are done; the Render service itself is set up by hand. S10, the optional built-ins `changelog-file`, `push-tag` and `github-release` and steps from
 installed packages, is done (`tests/acceptance/test_builtin_steps.py`); the example config,
-which is also the user's `fixture-pipeline` config, previews. Next: "Release all", live
-output inside a step, and the open ADR questions (staging access, real-repository staging).
+which is also the user's `fixture-pipeline` config, previews. "Release all" (`hermes run --all`,
+the dashboard's button; `tests/acceptance/test_release_all.py`, `test_ui.py`) is done. Next:
+live output inside a step, the run log's "who and from where", a lock shared by the CLI and the
+UI, and the open ADR questions (staging access, real-repository staging).
 
 ## "Git pitfalls" section for AGENTS.md (S0)
 
