@@ -1,6 +1,6 @@
 ---
 name: web-ui-design
-description: UX/UI best practices for web apps — layout, visual hierarchy, colour and theming, typography, forms, feedback and loading states, destructive actions, accessibility (WCAG 2.2 AA), responsive design and performance. Use before designing, building, changing or reviewing any web page or UI component, including `hermes ui` (`hermes/ui/static/index.html`). Not for charts (use the dataviz skill) or CLI output.
+description: UX/UI best practices for web apps — layout, visual hierarchy, colour and theming, typography, forms, feedback and loading states, destructive actions, accessibility (WCAG 2.2 AA), responsive design and performance. Use before designing, building, changing or reviewing any web page or UI component, including `hermes ui` (source in `hermes/ui/web/`). Not for charts (use the dataviz skill) or CLI output.
 ---
 
 # Web app UX/UI best practices
@@ -130,21 +130,22 @@ covers the rules specific to `hermes ui`. Where they disagree, Part 2 wins.
 
 ## Part 2 — `hermes ui` specifics
 
-- **Constraints (ADR 0009):** one static page, `hermes/ui/static/index.html`, with inline
-  CSS and JS, **no build step, no framework, no CDN, no web fonts, no new dependency**.
-  The server is stdlib `http.server`. Anything that breaks this is a design change: stop and
-  propose an ADR.
-- **Tokens:** reuse the CSS custom properties in `:root` (`--fg`, `--muted`, `--line`,
-  `--bg`, `--soft`, `--ok`, `--bad`, `--warn`, `--accent`). A new token needs both a light
-  and a dark value.
-- **Step status** classes (`.s-passed`, `.s-failed`, `.s-running`, …) already map to
-  colours; always show the status as text or a symbol too, not colour alone.
+- **Constraints (ADR 0011, replacing ADR 0009's static page):** a Vite + React + TypeScript
+  app with shadcn/ui in `hermes/ui/web/`, built into `hermes/ui/static/` and committed, so
+  installing hermes needs no Node. **No CDN, no web fonts, no runtime dependency for the
+  Python package.** The server stays stdlib `http.server`. How the page is built and styled
+  is in the `shadcn-ui` skill; read it too.
+- **Tokens:** shadcn's default neutral tokens in `src/index.css` (`background`, `foreground`,
+  `muted-foreground`, `border`, `primary`, `destructive`, …) plus hermes's `success`,
+  `warning` and `info`. A new token needs both a light and a dark value.
+- **Step status** is `StatusBadge` in `src/components/step-status.tsx`: an icon and the
+  word, never colour alone.
 - **Safety first:** *Dry run* is on by default and stays the default. Releasing is the
   primary action, but steps marked `irreversible` (such as `push-tag`) must be clearly
   marked in the preview before the user starts a real run.
 - **Security:** keep the token and `Origin` checks; never put the token in a URL that is
-  logged or shown. Insert git data (commit messages, tag names, author names) with
-  `textContent`, since it is untrusted.
+  logged or shown. Git data (commit messages, tag names, author names) is untrusted: render
+  it as React text, never with `dangerouslySetInnerHTML`.
 - **Live output** comes over server-sent events; on disconnect show it and reconnect, and
   keep finished output on screen.
 - **Tests:** UI behaviour that the server decides (status, ordering, results) belongs in
@@ -163,5 +164,6 @@ and how (rendered, read the code, or not checked).
 - [ ] Semantic elements; icon-only buttons have `aria-label`; live regions for streamed output
 - [ ] Works at 320 px wide and at 200 % zoom
 - [ ] Respects `prefers-reduced-motion` and `prefers-color-scheme`
-- [ ] Untrusted data inserted with `textContent`; no `innerHTML` with it
-- [ ] Reused existing tokens and styles; no new dependency or build step
+- [ ] Untrusted data rendered as React text; no `dangerouslySetInnerHTML`
+- [ ] Reused existing tokens and components; every new npm dependency has a reason
+- [ ] `npm run build` passes and the rebuilt `hermes/ui/static/` is part of the change
