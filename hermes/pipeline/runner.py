@@ -44,24 +44,31 @@ def run_pipeline(
     ordered = order_steps(steps)
     main = [s for s in ordered if s.stage in MAIN_STAGES]
     ctx.dry_run = not apply
-    point = next((s.name for s in main if s.irreversible and s.applies(ctx)), None)
+    point = next((s.name for s in main if s.irreversible and _applies_or_true(s, ctx)), None)
     if not apply:
         return _preview(main, ctx, point)
     return _Run(ordered, ctx, records, rerun, point).execute()
+
+
+def _applies_or_true(step: BaseStep, ctx: RunContext) -> bool:
+    try:
+        return step.applies(ctx)
+    except Exception:  # the run itself reports it; for the preview's marker, assume it applies
+        return True
 
 
 def _preview(main: list[BaseStep], ctx: RunContext, point: str | None) -> RunReport:
     report = RunReport("passed", [StepRecord(s.name, s.stage, "not_run") for s in main],
                        point_of_no_return=point)
     for record, step in zip(report.steps, main):
-        if not step.applies(ctx):
-            record.status = "not_applicable"
-            continue
         try:
+            if not step.applies(ctx):
+                record.status = "not_applicable"
+                continue
             result = step.preview(ctx)
         except Stop as stop:
-            record.status, record.summary = "stopped", str(stop)
-            report.outcome, report.message = stop.outcome, str(stop)
+            record.status, record.summary, record.warnings = "stopped", str(stop), stop.warnings
+            report.outcome, report.message, report.details = stop.outcome, str(stop), stop.details
             break
         except Exception as error:  # a step may fail in any way; report it, don't crash
             record.status, record.summary = "failed", str(error)
@@ -98,7 +105,9 @@ class _Run:
         for step in (s for s in self.ordered if s.stage in MAIN_STAGES):
             if not self._main_step(step):
                 break
-        if self.report.outcome == "failed":
+        # The release's own result; a failing `finally` step doesn't reopen a finished release.
+        main_outcome = self.report.outcome
+        if main_outcome == "failed":
             self._undo()
             self.ctx.failed_step = self.report.failed_step
             for step in self._stage(Stage.ON_FAILURE):
@@ -107,10 +116,8 @@ class _Run:
             if not self._side_step(step) and self.report.outcome != "failed":
                 self.report.outcome = "failed"
                 self.report.failed_step = step.name
-                self.report.error = self.report.error or Exception(self.record_of[step.name].summary)
-        self.attempt.status = (
-            self.report.outcome if self.report.outcome in ("passed", "failed") else "stopped"
-        )
+                self.report.error = Exception(self.record_of[step.name].summary)
+        self.attempt.status = main_outcome if main_outcome in ("passed", "failed") else "stopped"
         self._save()
         return self.report
 
@@ -120,7 +127,11 @@ class _Run:
     def _main_step(self, step: BaseStep) -> bool:
         """Run one main step; False ends the main stages."""
         record = self.record_of[step.name]
-        if not step.applies(self.ctx):
+        try:
+            applies = step.applies(self.ctx)
+        except Exception as error:  # a broken condition fails the step, not the whole run
+            return self._failed(step, record, error)
+        if not applies:
             record.status = "not_applicable"
             return True
         earlier = self._passed_earlier(step)
@@ -132,18 +143,22 @@ class _Run:
         try:
             result = step.run(self.ctx)
         except Stop as stop:
-            record.status, record.summary = "stopped", str(stop)
+            record.status, record.summary, record.warnings = "stopped", str(stop), stop.warnings
             self.report.outcome, self.report.message = stop.outcome, str(stop)
+            self.report.details = stop.details
             return False
         except Exception as error:  # a step may fail in any way; report it, don't crash
-            record.status, record.summary = "failed", str(error)
-            self.report.outcome = "failed"
-            self.report.failed_step, self.report.error = step.name, error
-            return False
+            return self._failed(step, record, error)
         record.status, record.summary, record.warnings = "passed", result.summary, result.warnings
         self.ctx.outputs[step.name] = dict(result.outputs)
         self._passed(step, before, result.outputs)
         return True
+
+    def _failed(self, step: BaseStep, record: StepRecord, error: Exception) -> bool:
+        record.status, record.summary = "failed", str(error)
+        self.report.outcome = "failed"
+        self.report.failed_step, self.report.error = step.name, error
+        return False
 
     def _passed_earlier(self, step: BaseStep) -> PassedStep | None:
         if step.always or step.name in self.rerun or self.earlier is None:
@@ -153,6 +168,9 @@ class _Run:
             return None
         earlier = self.attempt.passed.get(step.name)
         if earlier is None or earlier.fingerprint != step.fingerprint():
+            return None
+        # Only where the step left HEAD: from any other commit its effect (a commit) is missing.
+        if earlier.after != self.ctx.head:
             return None
         return earlier
 
@@ -175,28 +193,31 @@ class _Run:
         self.attempt.tag = self.ctx.tag
 
     def _undo(self) -> None:
-        for name in reversed(list(self.attempt.passed)):
-            step = self.by_name.get(name)
-            if step is None:
+        # Pipeline order, not passing order: a step that ran again on a retry is still before
+        # an irreversible step that passed in an earlier run.
+        for step in reversed([s for s in self.ordered if s.stage in MAIN_STAGES]):
+            if step.name not in self.attempt.passed:
                 continue
             if step.irreversible:
                 break
-            record = self.record_of[name]
+            record = self.record_of[step.name]
             try:
                 step.undo(self.ctx)
-            except Exception as error:  # best effort: report and carry on undoing
+            except Exception as error:
+                # Stop here: undoing earlier steps (a commit) under one that's still in place
+                # (a tag) would leave it pointing at a commit that's gone.
                 record.warnings.append(f"undo failed: {error}")
-                continue
+                break
             record.status = "undone"
-            del self.attempt.passed[name]
+            del self.attempt.passed[step.name]
 
     def _side_step(self, step: BaseStep) -> bool:
         """An `on-failure` or `finally` step: always runs, never skipped, never undone."""
         record = self.record_of[step.name]
-        if not step.applies(self.ctx):
-            record.status = "not_applicable"
-            return True
         try:
+            if not step.applies(self.ctx):
+                record.status = "not_applicable"
+                return True
             result = step.run(self.ctx)
         except Exception as error:  # report it; the other side steps still run
             record.status, record.summary = "failed", str(error)
@@ -205,5 +226,12 @@ class _Run:
         return True
 
     def _save(self) -> None:
-        if self.records is not None:
+        if self.records is None:
+            return
+        try:
             self.records.save(self.attempt)
+        except OSError as error:
+            # Without the record a retry repeats steps, which is safe; crashing mid-release isn't.
+            warning = f"run record not saved: {error}"
+            if warning not in self.report.warnings:
+                self.report.warnings.append(warning)

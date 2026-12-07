@@ -54,6 +54,26 @@ class FileRecordsTest(unittest.TestCase):
         (self.dir / "20261207T120000Z-zzzz.json").write_text("{not json", encoding="utf-8")
         self.assertEqual(self.records.unfinished("core", "c1").id, "20261207T100000Z-aaaa")
 
+    def test_records_that_arent_attempts_are_skipped(self):
+        self.failed("20261207T100000Z-aaaa")
+        for name, text in (("20261207T120000Z-list", "[]"), ("20261207T120001Z-num", "3"),
+                           ("20261207T120002Z-keys", '{"id": "x"}')):
+            (self.dir / f"{name}.json").write_text(text, encoding="utf-8")
+        self.assertEqual(self.records.unfinished("core", "c1").id, "20261207T100000Z-aaaa")
+
+    def test_only_the_newest_attempt_for_that_commit_counts(self):
+        self.failed("20261207T100000Z-aaaa")
+        newer = self.failed("20261207T110000Z-bbbb")
+        newer.status = "passed"
+        self.records.save(newer)
+        self.assertIsNone(self.records.unfinished("core", "c1"))
+
+    def test_a_running_attempt_was_interrupted_and_can_be_continued(self):
+        attempt = self.failed("20261207T100000Z-aaaa")
+        attempt.status = "running"
+        self.records.save(attempt)
+        self.assertIsNotNone(self.records.unfinished("core", "c1"))
+
     def test_no_folder_yet_means_no_attempt(self):
         self.assertIsNone(self.records.unfinished("core", "c1"))
 

@@ -37,7 +37,8 @@ class Attempt:
     def start(cls, component: str, base: str) -> Attempt:
         now = datetime.now(timezone.utc)
         return cls(
-            id=f"{now:%Y%m%dT%H%M%SZ}-{uuid.uuid4().hex[:8]}",
+            # Microseconds, so two attempts in the same second still sort by age.
+            id=f"{now:%Y%m%dT%H%M%S%fZ}-{uuid.uuid4().hex[:8]}",
             component=component,
             base=base,
             started=now.isoformat(timespec="seconds"),
@@ -59,17 +60,19 @@ class Attempt:
 
 class Records(Protocol):
     def unfinished(self, component: str, head: str) -> Attempt | None:
-        """The newest failed attempt for `component` that HEAD continues, if any."""
+        """The attempt a run at `head` continues: the newest attempt for `component` at that
+        commit, if it failed or was interrupted (`running`). A newer finished attempt hides
+        older failed ones, so a finished release is never reopened."""
 
     def save(self, attempt: Attempt) -> None: ...
 
 
-def _continues(attempt: Attempt, component: str, head: str) -> bool:
-    return (
-        attempt.component == component
-        and attempt.status == "failed"
-        and head in (attempt.base, attempt.left)
-    )
+def _at(attempt: Attempt, component: str, head: str) -> bool:
+    return attempt.component == component and head in (attempt.base, attempt.left)
+
+
+def _open(attempt: Attempt | None) -> Attempt | None:
+    return attempt if attempt is not None and attempt.status in ("failed", "running") else None
 
 
 class MemoryRecords:
@@ -77,8 +80,9 @@ class MemoryRecords:
         self.attempts: dict[str, Attempt] = {}
 
     def unfinished(self, component: str, head: str) -> Attempt | None:
-        found = [a for a in self.attempts.values() if _continues(a, component, head)]
-        return Attempt.from_json(json.loads(json.dumps(found[-1].to_json()))) if found else None
+        found = [a for a in self.attempts.values() if _at(a, component, head)]
+        newest = _open(found[-1]) if found else None
+        return Attempt.from_json(json.loads(json.dumps(newest.to_json()))) if newest else None
 
     def save(self, attempt: Attempt) -> None:
         self.attempts[attempt.id] = Attempt.from_json(json.loads(json.dumps(attempt.to_json())))
@@ -97,10 +101,10 @@ class FileRecords:
         for path in sorted(self.directory.glob("*.json"), reverse=True):
             try:
                 attempt = Attempt.from_json(json.loads(path.read_text(encoding="utf-8")))
-            except (ValueError, TypeError):
+            except (OSError, ValueError, TypeError, AttributeError, KeyError):
                 continue  # a damaged record only costs a re-run of its steps
-            if _continues(attempt, component, head):
-                return attempt
+            if _at(attempt, component, head):
+                return _open(attempt)
         return None
 
     def save(self, attempt: Attempt) -> None:

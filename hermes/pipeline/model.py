@@ -42,9 +42,12 @@ class StepFailed(Exception):
 class Stop(Exception):
     """Ends the release early, successfully: "nothing to release", "already released"."""
 
-    def __init__(self, message: str, outcome: str = "stopped"):
+    def __init__(self, message: str, outcome: str = "stopped", *,
+                 warnings: list[str] | tuple = (), details: dict | None = None):
         super().__init__(message)
         self.outcome = outcome
+        self.warnings = list(warnings)
+        self.details = dict(details or {})
 
 
 @dataclass
@@ -98,9 +101,21 @@ class BaseStep:
         """Best effort; the default is "nothing to undo"."""
 
     def fingerprint(self) -> str:
-        """Changes when the step's definition changes, so a changed step runs again."""
-        data = {f.name: _plain(getattr(self, f.name)) for f in fields(self) if f.repr}
+        """Changes when what the step does changes, so a changed step runs again.
+
+        Placement and flags (`before`, `after`, `always`, `irreversible`) don't change what it
+        does. Fields with `repr=False` (a GitPort, shared state) are left out too: their `str()`
+        would differ on every run.
+        """
+        data = {
+            f.name: _plain(getattr(self, f.name))
+            for f in fields(self)
+            if f.repr and f.name not in _NOT_FINGERPRINTED
+        }
         return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+_NOT_FINGERPRINTED = frozenset({"before", "after", "always", "irreversible"})
 
 
 def _plain(value: Any) -> Any:
@@ -124,3 +139,5 @@ class RunReport:
     failed_step: str | None = None
     error: Exception | None = None
     point_of_no_return: str | None = None
+    details: dict = field(default_factory=dict)  # from a Stop, e.g. the tag already on HEAD
+    warnings: list[str] = field(default_factory=list)  # about the run itself, not a step

@@ -33,7 +33,7 @@ class Fake(BaseStep):
     fail_preview: bool = False
     stop: str | None = None  # run() and preview() stop the release with this message
     outputs: dict = field(default_factory=dict)
-    commit_to: str | None = None  # run() moves HEAD here, like a `prepare` commit
+    commit_to: str | None = field(default=None, repr=False)  # run() moves HEAD, like a commit
     sets_tag: str | None = None  # like the default `plan` step
     only_for: tuple = ()
 
@@ -175,6 +175,21 @@ class Apply(unittest.TestCase):
         self.assertEqual((report.outcome, report.message), ("stopped", "nothing to release for web"))
         self.assertEqual(log, ["run plan", "run fin"])
 
+    def test_stop_keeps_its_outcome_warnings_and_details(self):
+        class Stopper(Fake):
+            def run(self, ctx):
+                raise Stop("already released core/v2.0.0 at HEAD (abc1234)", "already_released",
+                           warnings=["w"], details={"tag": "core/v2.0.0"})
+
+            preview = run
+
+        for apply in (False, True):
+            with self.subTest(apply=apply):
+                report = run_pipeline([Stopper(name="plan", stage=PL)], ctx(), apply=apply)
+                self.assertEqual(report.outcome, "already_released")
+                self.assertEqual(report.details, {"tag": "core/v2.0.0"})
+                self.assertEqual(report.steps[0].warnings, ["w"])
+
 
 class Failure(unittest.TestCase):
     def test_undo_in_reverse_then_on_failure_then_finally(self):
@@ -200,6 +215,54 @@ class Failure(unittest.TestCase):
             ctx(), apply=True,
         )
         self.assertEqual(log, ["run a", "run t", "run push", "run gh", "run slack", "undo gh"])
+
+
+class Robustness(unittest.TestCase):
+    def test_an_exception_in_applies_is_a_step_failure(self):
+        class Bad(Fake):
+            def applies(self, ctx):
+                raise RuntimeError("bad condition")
+
+        log = []
+        steps_ = steps(log, ("a", PR), ("f", F), ("fin", FIN))
+        steps_.insert(1, Bad(name="b", stage=V, log=log))
+        report = run_pipeline(steps_, ctx(), apply=True)
+        self.assertEqual((report.outcome, report.failed_step), ("failed", "b"))
+        self.assertEqual(log, ["run a", "undo a", "run f", "run fin"])
+
+    def test_undo_stops_at_the_first_undo_that_fails(self):
+        class CantUndo(Fake):
+            def undo(self, ctx):
+                raise RuntimeError("tag is protected")
+
+        log = []
+        steps_ = steps(log, ("a", PR), ("c", V, {"fail": True}))
+        steps_.insert(1, CantUndo(name="t", stage=PR, log=log))
+        report = run_pipeline(steps_, ctx(), apply=True)
+        self.assertNotIn("undo a", log)
+        self.assertEqual({s.name: s.status for s in report.steps}["a"], "passed")
+        self.assertIn("undo failed: tag is protected", {s.name: s for s in report.steps}["t"].warnings)
+
+    def test_failures_in_on_failure_and_finally_dont_skip_the_others(self):
+        log = []
+        report = run_pipeline(
+            steps(log, ("c", V, {"fail": True}), ("f1", F, {"fail": True}), ("f2", F),
+                  ("fin1", FIN, {"fail": True}), ("fin2", FIN)),
+            ctx(), apply=True,
+        )
+        self.assertEqual(log, ["run c", "run f1", "run f2", "run fin1", "run fin2"])
+        self.assertEqual(report.failed_step, "c")
+
+    def test_several_steps_before_the_same_one_keep_their_listed_order(self):
+        names = [s.name for s in order_steps(steps([], ("tag", T), ("x", T, {"before": "tag"}),
+                                                   ("y", T, {"before": "tag"})))]
+        self.assertEqual(names, ["x", "y", "tag"])
+
+    def test_the_fingerprint_ignores_placement_and_flags(self):
+        a = Fake(name="s", stage=V)
+        b = Fake(name="s", stage=V, after="x", always=True, irreversible=True)
+        self.assertEqual(a.fingerprint(), b.fingerprint())
+        self.assertNotEqual(a.fingerprint(), Fake(name="s", stage=V, outputs={"k": "v"}).fingerprint())
 
 
 class PassedStepsDontRunAgain(unittest.TestCase):
@@ -245,12 +308,76 @@ class PassedStepsDontRunAgain(unittest.TestCase):
         self.assertIn("run test", log)
         self.assertNotIn("run changelog", log)
 
-    def test_retry_from_the_base_commit_also_continues(self):
+    def test_retry_from_the_base_commit_redoes_the_step_that_moved_head(self):
+        # HEAD is back on c1, so the `changelog` commit isn't there: skipping it would release
+        # the wrong commit. A step counts as passed only where it left HEAD.
         records = MemoryRecords()
         self.first_failed_run(records)
         log = []
-        run_pipeline(self.pipeline(log, fail_slack=False), ctx("c1"), apply=True, records=records)
+        pipeline = self.pipeline(log, fail_slack=False)
+        pipeline[2].commit_to = "c3"  # a new commit gets a new hash
+        run_pipeline(pipeline, ctx("c1"), apply=True, records=records)
+        self.assertIn("run changelog", log)
+        self.assertIn("run test", log)  # it passed on c2; HEAD is c3 now
+
+    def test_undo_follows_pipeline_order_even_after_a_step_ran_again(self):
+        # Retry runs `changelog` again (--rerun), then `slack` fails after `push`: nothing
+        # before the irreversible `push` may be undone.
+        records = MemoryRecords()
+        self.first_failed_run(records)
+        log = []
+        run_pipeline(self.pipeline(log), ctx("c2"), apply=True, records=records,
+                     rerun=frozenset({"changelog"}))
+        self.assertIn("run changelog", log)
+        self.assertNotIn("undo changelog", log)
+
+    def test_a_newer_finished_attempt_hides_an_older_failed_one(self):
+        records = MemoryRecords()
+        self.first_failed_run(records)
+        run_pipeline(self.pipeline([], fail_slack=False), ctx("c2"), apply=True, records=records,
+                     rerun=ALL)
+        log = []
+        c = ctx("c2")
+        run_pipeline(self.pipeline(log, fail_slack=False), c, apply=True, records=records)
+        self.assertIsNone(c.resume_tag)
+        self.assertIn("run push", log)
+
+    def test_an_interrupted_attempt_can_be_continued(self):
+        records = MemoryRecords()
+        log = []
+        pipeline = self.pipeline(log)
+
+        def interrupt(ctx):
+            raise KeyboardInterrupt
+
+        pipeline[4].run = interrupt  # `tag`
+        with self.assertRaises(KeyboardInterrupt):
+            run_pipeline(pipeline, ctx("c1"), apply=True, records=records)
+        log = []
+        run_pipeline(self.pipeline(log, fail_slack=False), ctx("c2"), apply=True, records=records)
         self.assertNotIn("run changelog", log)
+        self.assertIn("run tag", log)
+
+    def test_a_failing_finally_doesnt_reopen_a_finished_release(self):
+        records = MemoryRecords()
+        pipeline = self.pipeline([], fail_slack=False)
+        pipeline[-1].fail = True  # `fin`
+        report = run_pipeline(pipeline, ctx("c1"), apply=True, records=records)
+        self.assertEqual((report.outcome, report.failed_step), ("failed", "fin"))
+        [attempt] = records.attempts.values()
+        self.assertEqual(attempt.status, "passed")
+
+    def test_a_record_that_cant_be_saved_is_a_warning_not_a_crash(self):
+        class Broken(MemoryRecords):
+            def save(self, attempt):
+                raise OSError("disk full")
+
+        log = []
+        report = run_pipeline(self.pipeline(log, fail_slack=False), ctx("c1"), apply=True,
+                              records=Broken())
+        self.assertEqual(report.outcome, "passed")
+        self.assertIn("run fin", log)
+        self.assertTrue(any("disk full" in w for w in report.warnings))
 
     def test_outputs_of_skipped_steps_are_restored(self):
         records = MemoryRecords()
