@@ -331,3 +331,11 @@ Not done yet:
 - **No machine-readable output** (`--json`) for pipelines.
 - **No command listing all components and their next versions** (for example
   `hermes status`). The loop above covers releasing them all.
+## Open work
+
+[#2 - Track ADR 0009: Release UI and pipeline](https://github.com/14Spaseeva/hermes-tool/issues/2)  
+[#3 - Add rollback strategy for completed releases](https://github.com/14Spaseeva/hermes-tool/issues/3)  
+[#4 - Add a Python linter to CI](https://github.com/14Spaseeva/hermes-tool/issues/4)  
+[#5 - Create prereleases from the CLI](https://github.com/14Spaseeva/hermes-tool/issues/5)  
+[#6 - Add a direct push option for releases](https://github.com/14Spaseeva/hermes-tool/issues/6)  
+[#7 - Reconcile README and AI usage with current project status](https://github.com/14Spaseeva/hermes-tool/issues/7)
