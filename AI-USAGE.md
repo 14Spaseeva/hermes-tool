@@ -163,21 +163,21 @@ I set up the gates, but in practice I relied on the reviewer agent and the tests
 | `4a90808` | ADR 0008 proposed (changelog after a prerelease); `/adr` skill: bug fixes as proposals inside the ADR, History sections |
 | `6ce31bc` | ADR 0008 accepted and implemented |
 | — | This file updated; `hermes` released as `v0.1.1` |
-| `d4e5118` | After the time box: S6 (part 1) `hermes status [--json]`, proposal 0001 and ADR 0009 (release UI and pipeline) |
-| `66c2db6` | S6 (part 2): `--json` on `next-version`, `changelog`, `release`; S6 done |
-| `92d432c` | S6b: dev container images on GitHub Packages; staging recorded in ADR 0009 |
-| `9b9647a` | ADR 0009 accepted; S7a: pipeline engine (stages, ordering, undo, run records) |
-| `396e622` | S7a review fixes; S7b: default steps and `hermes run` |
-| `ae2837e` | S7b review fixes |
-| `9d68d6e` | ADR 0010 (TOML config, Python 3.11+); S8: command steps from `.hermes/pipeline.toml`; ADR 0009 proposal 1 accepted |
-| `81f16b0` | S9: `hermes ui` (dashboard, preview, one-click release, live steps, retry, history); S9b: staging script for Render |
-| `b2cd4dd`, `8964e92` | Windows: command steps run Git's bash; CI failures as annotations; staging on a real repository over SSH |
-| `e6fcd7c` | S10: built-ins `changelog-file`, `push-tag`, `github-release`; package steps |
-| `10e33ef` | Release all (`hermes run --all`, the UI's Release all) |
-| `7d8e570`–`7ab44fe` | UI: repository and commit links, the Dry run switch (on by default), `web-ui-design` skill and checklist fixes, a real release takes two clicks |
-| `e5f7820` | ADR 0011: the `hermes ui` page becomes a Vite + React + shadcn/ui build (partly supersedes ADR 0009); accepted |
-| `831fadc` | The page rebuilt with React and shadcn/ui; `/assets/` served without the token; CI `ui` job checks the committed build |
-| `3060aa4` | `shadcn-ui` skill; `web-ui-design`, AGENTS.md and CLAUDE.md updated for ADR 0011 |
+| `d5da0dd` | After the time box: S6 (part 1) `hermes status [--json]`, proposal 0001 and ADR 0009 (release UI and pipeline) |
+| `a1da058` | S6 (part 2): `--json` on `next-version`, `changelog`, `release`; S6 done |
+| `b8738ca` | S6b: dev container images on GitHub Packages; staging recorded in ADR 0009 |
+| `09ad89c` | ADR 0009 accepted; S7a: pipeline engine (stages, ordering, undo, run records) |
+| `2d87802` | S7a review fixes; S7b: default steps and `hermes run` |
+| `2aa9fc9` | S7b review fixes |
+| `bbbef67` | ADR 0010 (TOML config, Python 3.11+); S8: command steps from `.hermes/pipeline.toml`; ADR 0009 proposal 1 accepted |
+| `88a5364` | S9: `hermes ui` (dashboard, preview, one-click release, live steps, retry, history); S9b: staging script for Render |
+| `b533c93`, `da5ada2` | Windows: command steps run Git's bash; CI failures as annotations; staging on a real repository over SSH |
+| `6e87eb8` | S10: built-ins `changelog-file`, `push-tag`, `github-release`; package steps |
+| `ee5834d` | Release all (`hermes run --all`, the UI's Release all) |
+| `2b9d97b`–`f508c68` | UI: repository and commit links, the Dry run switch (on by default), `web-ui-design` skill and checklist fixes, a real release takes two clicks |
+| `99baa76` | ADR 0011: the `hermes ui` page becomes a Vite + React + shadcn/ui build (partly supersedes ADR 0009); accepted |
+| `3e2014b` | The page rebuilt with React and shadcn/ui; `/assets/` served without the token; CI `ui` job checks the committed build |
+| `a357bc0` | `shadcn-ui` skill; `web-ui-design`, AGENTS.md and CLAUDE.md updated for ADR 0011 |
 
 ## Transcripts
 
