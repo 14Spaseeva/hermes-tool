@@ -1,12 +1,15 @@
 [build-system]
 # Only needed to build or install; the tool itself has no third-party dependencies.
-requires = ["setuptools>=69"]
+# 77+ for the SPDX `license` expression and `license-files` (PEP 639).
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "hermes-release"
 dynamic = ["version"]
 description = "Next version, changelog and release tags for the components of a git monorepo"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []

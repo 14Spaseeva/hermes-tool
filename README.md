@@ -339,3 +339,7 @@ Not done yet:
 [#5 - Create prereleases from the CLI](https://github.com/14Spaseeva/hermes-tool/issues/5)  
 [#6 - Add a direct push option for releases](https://github.com/14Spaseeva/hermes-tool/issues/6)  
 [#7 - Reconcile README and AI usage with current project status](https://github.com/14Spaseeva/hermes-tool/issues/7)
+
+## License
+
+[Apache License 2.0](LICENSE).
