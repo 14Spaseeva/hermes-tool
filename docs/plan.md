@@ -167,6 +167,26 @@ README (install, run, test), `AI-USAGE.md` with the running log, export transcri
 (wheel/zip) on `v*` tags. This settles the GitHub Packages open point in AGENTS.md (it has no
 PyPI registry).
 
+### S6–S10. Release UI and pipeline (after the time box)
+
+Tracked in [issue #2](https://github.com/14Spaseeva/hermes-tool/issues/2).
+The slices, scope and definitions of done are in the delivery plan of
+[proposal 0001](proposals/0001-release-ui.md) (ADR 0009). Started 2026-12-07 with S6, test
+first. S6 is done: `hermes status [--json]` (`tests/acceptance/test_status.py`) and `--json`
+on `next-version`, `changelog` and `release` (`tests/acceptance/test_json.py`). S7 is split:
+S7a, the pipeline engine in `hermes/pipeline/` (`tests/unit/test_pipeline.py`,
+`test_records.py`), and S7b, the default steps, run records in `.git/hermes/runs/` and
+`hermes run <c> [--apply] [--json] [--rerun]` (`tests/acceptance/test_run.py`,
+`tests/git/test_pipeline_git.py`), are done. S8, command steps from `.hermes/pipeline.toml` (ADR 0010: TOML, Python 3.11+), is
+done (`tests/unit/test_config.py`, `tests/acceptance/test_pipeline_config.py`). S9, `hermes ui` (`tests/acceptance/test_ui.py`), and the S9b start script for staging on
+Render (`scripts/staging.sh`, `tests/acceptance/test_staging.py`, smoke-tested in CI's image
+job) are done; the Render service itself is set up by hand. S10, the optional built-ins `changelog-file`, `push-tag` and `github-release` and steps from
+installed packages, is done (`tests/acceptance/test_builtin_steps.py`); the example config,
+which is also the user's `fixture-pipeline` config, previews. "Release all" (`hermes run --all`,
+the dashboard's button; `tests/acceptance/test_release_all.py`, `test_ui.py`) is done. Next:
+live output inside a step, the run log's "who and from where", a lock shared by the CLI and the
+UI, and the open ADR questions (staging access, real-repository staging).
+
 ## "Git pitfalls" section for AGENTS.md (S0)
 
 1. **Annotated only.** `git tag --merged` lists lightweight tags too. Use

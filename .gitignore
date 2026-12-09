@@ -11,3 +11,5 @@ __pycache__/
 /build/
 /dist/
 *.egg-info/
+# The UI's source (ADR 0011): dependencies and build caches stay local.
+hermes/ui/web/node_modules/

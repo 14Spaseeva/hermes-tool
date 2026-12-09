@@ -85,6 +85,11 @@
    (Python 3.14) and on Linux with Python 3.10, and built and smoke-tested the wheel. All
    jobs passed on the first run, including Windows, which until then had only been reasoned
    about.
+7. **The UI in a real browser** (ADR 0011). Headless Chrome, driven over the DevTools
+   protocol, clicked through preview, dry run, the real-release preview and History on a
+   fixture, in light and dark, at 1280 px and in a 320 px iframe, and checked that no tag was
+   created. The status colours' contrast was computed (all ≥ 4.5:1 in both themes). The
+   Docker image was built and run as staging, and the page loaded from it.
 
 ## Where AI was wrong
 
@@ -101,10 +106,14 @@
 | A missing `git` binary was reported as "not a git repository" with the wrong exit code; a broken HEAD as "no commits yet" | Reviewer; tests reproduced both |
 | Porcelain parsing missed renames reported in git's worktree column; a missing committer identity surfaced as git's raw `fatal:` text, and only on `--apply` | Reviewer; reproduced in a scratch repo, then tests |
 | It told me a test had *caught* git's tag cleanup stripping `#` headings, but the fix was written in from the start | It corrected itself in the next message |
-| The `reviewer` subagent wasn't available because the session ran in the parent folder (on 2026-12-07 again, and the `/adr` skill too) | The tool call failed; a general-purpose agent with the same instructions was used. On 2026-12-07 the checks were done by hand and the skill's steps followed from its file |
+| The `reviewer` subagent wasn't available because the session ran in the parent folder (on 2026-12-07 again, and the `/adr` skill too) | The tool call failed; a general-purpose agent with the same instructions was used. On 2026-12-07 the checks were first done by hand and the `/adr` skill's steps followed from its file; for ADR 0011 the review again ran as a general-purpose agent given the reviewer's instructions |
 | The commit range was `<highest-tag>..HEAD` (in pitfall 5 and in the code), so a hotfix released on a maintenance branch and merged back was released again; no test covered it | A code review after the time box; a test reproduced it first, then the fix (ADR 0002, proposal 1) |
 | A commit landed on `docs/release-ui-proposal`: another agent had switched the shared checkout to that branch between two turns, and the branch wasn't checked before committing | The AI noticed right after the commit and asked; `main` was fast-forwarded to it without touching the other agent's checkout. Since then it works on `main` in a separate worktree |
 | The first draft of this file overclaimed: it listed the tag cleanup as a bug a test found, said transcripts were "included", and said in my voice that I had checked it | The S5 reviewer |
+| The shadcn-ui skill's first draft and ADR 0011 said shadcn/ui is built on Radix; the CLI's current default (`base-nova`) uses Base UI | `shadcn init` wrote Base UI components; the skill was corrected, the ADR's Context still says Radix (reviewer) |
+| `shadcn init` added the Geist web font, which ADR 0011 rules out | The AI read the generated CSS and removed it before building |
+| The first React build overflowed the page at narrow widths (a card's buttons didn't wrap) | Headless-Chrome screenshots; fixed, then checked inside a 320 px iframe, since headless Chrome's minimum window width had also made a correct layout look clipped |
+| ADR 0011 promised `static/**/*` and "JS, CSS and assets", but the server served only JS and CSS; Retry didn't close an open preview; the status didn't refresh when a run started | Reviewer; the ADR was narrowed to JS and CSS, a test now fails on any other file in the build, and the two UI gaps were fixed |
 
 A real bug that a planned test found in code that otherwise looked done: a **shallow clone
 silently printed a wrong version** with exit 0.
@@ -154,6 +163,21 @@ I set up the gates, but in practice I relied on the reviewer agent and the tests
 | `4a90808` | ADR 0008 proposed (changelog after a prerelease); `/adr` skill: bug fixes as proposals inside the ADR, History sections |
 | `6ce31bc` | ADR 0008 accepted and implemented |
 | — | This file updated; `hermes` released as `v0.1.1` |
+| `d5da0dd` | After the time box: S6 (part 1) `hermes status [--json]`, proposal 0001 and ADR 0009 (release UI and pipeline) |
+| `a1da058` | S6 (part 2): `--json` on `next-version`, `changelog`, `release`; S6 done |
+| `b8738ca` | S6b: dev container images on GitHub Packages; staging recorded in ADR 0009 |
+| `09ad89c` | ADR 0009 accepted; S7a: pipeline engine (stages, ordering, undo, run records) |
+| `2d87802` | S7a review fixes; S7b: default steps and `hermes run` |
+| `2aa9fc9` | S7b review fixes |
+| `bbbef67` | ADR 0010 (TOML config, Python 3.11+); S8: command steps from `.hermes/pipeline.toml`; ADR 0009 proposal 1 accepted |
+| `88a5364` | S9: `hermes ui` (dashboard, preview, one-click release, live steps, retry, history); S9b: staging script for Render |
+| `b533c93`, `da5ada2` | Windows: command steps run Git's bash; CI failures as annotations; staging on a real repository over SSH |
+| `6e87eb8` | S10: built-ins `changelog-file`, `push-tag`, `github-release`; package steps |
+| `ee5834d` | Release all (`hermes run --all`, the UI's Release all) |
+| `2b9d97b`–`f508c68` | UI: repository and commit links, the Dry run switch (on by default), `web-ui-design` skill and checklist fixes, a real release takes two clicks |
+| `99baa76` | ADR 0011: the `hermes ui` page becomes a Vite + React + shadcn/ui build (partly supersedes ADR 0009); accepted |
+| `3e2014b` | The page rebuilt with React and shadcn/ui; `/assets/` served without the token; CI `ui` job checks the committed build |
+| `a357bc0` | `shadcn-ui` skill; `web-ui-design`, AGENTS.md and CLAUDE.md updated for ADR 0011 |
 
 ## Transcripts
 

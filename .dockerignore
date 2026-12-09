@@ -1,0 +1,10 @@
+# Only what the image needs: the package, and the scripts for staging.
+*
+!pyproject.toml
+!README.md
+!hermes/
+!make-fixture.sh
+!scripts/staging.sh
+!scripts/docker-entrypoint.sh
+hermes/**/__pycache__
+hermes/ui/web

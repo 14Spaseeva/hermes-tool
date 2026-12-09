@@ -21,11 +21,12 @@ default; refuses on a dirty tree; does nothing if HEAD already has a tag for tha
 | `docs/adr/` | design decisions; `README.md` is the index, copy `template.md` |
 | `docs/plan.md` | the approved plan and its slices (S0–S5) |
 | `hermes/` | the tool: `cli.py`, `app.py`, `core/`, `git.py` |
+| `hermes/ui/web/` | source of the `hermes ui` page: Vite + React + shadcn/ui (ADR 0011). `npm run build` writes `hermes/ui/static/`, which is committed and shipped |
 | `tests/` | `support/gitenv.py` (isolated git env, fixture builder, CLI runner), `acceptance/`, `git/`, `unit/` |
 | `AI-USAGE.md` | deliverable about how AI was used; has a running log (update it per slice) |
 | `docs/diary.md` | the human's detailed work diary, written in English *(not yet created; the human owns it, don't write to it unless asked)* |
 | `scripts/export-transcripts.sh` | copies Claude Code transcripts into `ai-transcripts/` |
-| `.claude/` | `agents/reviewer.md` subagent, `skills/adr/` skill |
+| `.claude/` | `agents/reviewer.md` subagent; skills `skills/adr/` and `skills/web-ui-design/` (UX/UI rules for `hermes ui`) and `skills/shadcn-ui/` (how the React + shadcn/ui page is built and styled, ADR 0011) |
 | `/fixture/`, `ai-transcripts/` | gitignored; tests must not use `fixture/`, transcripts are reviewed by hand before sharing |
 
 A file marked *not yet created* is planned. If you need one before it exists, say so; don't
@@ -33,7 +34,8 @@ create it as a side effect of other work.
 
 ## Stack and CI/CD
 
-- **Stack:** Python 3 (developed on 3.14.5) and bash.
+- **Stack:** Python 3 (developed on 3.14.5) and bash. The `hermes ui` page is TypeScript/React,
+  built with Node and npm (ADR 0011); Node is needed only to change the page.
 - **CI/CD:** GitHub Actions.
   - Every build gets an incrementing build number.
   - Tests run on macOS, Linux and Windows. On Windows, run `make-fixture.sh` through Git Bash
@@ -54,6 +56,7 @@ than zero tests.
 | Run one suite | `python3 -m unittest discover -s tests/acceptance -t . -v` (or `tests/git`, `tests/unit`) |
 | Lint | none in the time box (stretch: ruff) |
 | Run the tool | `pip install .` then `hermes <command> <component>` inside the target repo (`python3 -m hermes` with this repo on `PYTHONPATH` also works, but a `hermes/` folder in the target repo would shadow it) |
+| Build the UI page | `cd hermes/ui/web && npm ci && npm run build` (type check + build into `hermes/ui/static/`; commit the result). `npm run dev` with `hermes ui --port 8765` running gives live reload |
 | Build a fixture by hand | `./make-fixture.sh fixture [base\|hotfix\|prerelease]` |
 | Export AI transcripts | `scripts/export-transcripts.sh` (writes to the gitignored `ai-transcripts/`) |
 | Release hermes itself | bump `__version__` in `hermes/__init__.py` and the README link, commit, push an annotated `vX.Y.Z` tag; CI checks it with `scripts/check-release-tag.sh` and publishes a GitHub Release |
@@ -65,7 +68,9 @@ Dependencies point down only. The package names are a proposal, to be settled in
 
 | Layer | Responsibility | May use |
 |---|---|---|
-| `cli` | parse arguments, choose the exit code, print results to stdout and warnings to stderr | `app` |
+| `cli` | parse arguments, choose the exit code, print results to stdout and warnings to stderr | `pipeline`, `app`, `ui` |
+| `ui` | `hermes ui`: HTTP server, the page (built from `hermes/ui/web/` into `hermes/ui/static/`), server-sent events, token and `Origin` checks | `pipeline` |
+| `pipeline` | the release pipeline (ADR 0009): stages, step contract, ordering, preview and run, undo, run records | `app`, the `GitPort` interface |
 | `app` | use cases: next version, changelog, release (dry run / apply) | `core`, the `GitPort` interface |
 | `core` | pure logic: Conventional Commit parser, `SemVer` and its ordering, bump calculation, changelog rendering. No I/O, no git, no printing | nothing |
 | `git` | `GitPort` and its `subprocess`-based implementation (runs the `git` CLI, no git library): list components, tags reachable from HEAD, commits per path, tree status, create a tag | `core` value types |

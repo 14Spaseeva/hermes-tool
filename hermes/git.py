@@ -5,6 +5,8 @@ Every command follows "Git pitfalls" in AGENTS.md; the item numbers are referenc
 
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -215,9 +217,71 @@ class SubprocessGit:
                 "`git config user.name \"Your Name\"` and `git config user.email you@example.com`"
             ) from None
 
+    def git_dir(self) -> Path:
+        """The repository's own git dir, shared by all its worktrees (run records live there)."""
+        found = Path(self._git("rev-parse", "--git-common-dir").strip())
+        return found if found.is_absolute() else self.top / found
+
+    def bash(self) -> str:
+        """The bash for command steps. On Windows, the one that comes with Git: a bare "bash"
+        would start WSL's bash.exe in System32 (searched before PATH), which can't read C:/
+        paths. Git for Windows keeps it above `git --exec-path` (<git>/bin/bash.exe)."""
+        if os.name != "nt":
+            return "bash"
+        exec_path = Path(_run(self.top, "--exec-path").strip())
+        for root in exec_path.parents:
+            candidate = root / "bin" / "bash.exe"
+            if candidate.is_file():
+                return str(candidate)
+        return shutil.which("bash") or "bash"
+
+    def delete_tag(self, name: str) -> None:
+        # Fully qualified, so a branch with the same name can never be hit.
+        self._git("update-ref", "-d", f"refs/tags/{name}")
+
+    def has_identity(self) -> bool:
+        try:
+            self.check_identity()
+        except MissingIdentity:
+            return False
+        return True
+
     def create_tag(self, name: str, message: str, commit: str) -> None:
         # verbatim: the default "strip" cleanup deletes lines starting with '#', which are
         # exactly the changelog's Markdown headings. The message goes on stdin, not argv:
         # Windows limits a command line to about 32K characters.
         # `commit` is the hash that was checked, not "HEAD", which could have moved since.
         self._git("tag", "--annotate", "--cleanup=verbatim", "--file=-", name, commit, stdin=message)
+
+    # For the optional built-in steps (S10): commit a file, undo that commit, push.
+
+    def commit_paths(self, paths: list[str], message: str) -> str:
+        """Commit exactly `paths` (new or changed) with `message`; returns the new HEAD."""
+        self._git("add", "--", *paths)
+        # The message on stdin, kept verbatim like the tag's (Markdown headings start with '#').
+        self._git("commit", "--quiet", "--cleanup=verbatim", "--file=-", "--", *paths, stdin=message)
+        return self.head()
+
+    def reset_keep(self, commit: str) -> None:
+        """Move HEAD (and the branch) back to `commit`; refuses rather than lose local changes."""
+        self._git("reset", "--quiet", "--keep", commit)
+
+    def parent(self, commit: str) -> str:
+        return self._git("rev-parse", f"{commit}^").strip()
+
+    def remote_url(self, remote: str) -> str | None:
+        try:
+            return self._git("remote", "get-url", remote).strip()
+        except GitError:
+            return None
+
+    def current_branch(self) -> str | None:
+        """The branch HEAD is on, or None when detached (normal in CI; pitfall 11)."""
+        try:
+            return self._git("symbolic-ref", "--quiet", "--short", "HEAD").strip() or None
+        except GitError:
+            return None
+
+    def push(self, remote: str, refspecs: list[str]) -> None:
+        # --atomic: the tag and the branch arrive together or not at all.
+        self._git("push", "--quiet", "--atomic", remote, *refspecs)

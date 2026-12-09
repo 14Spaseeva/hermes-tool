@@ -11,7 +11,7 @@ description = "Next version, changelog and release tags for the components of a 
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = []
 
 [project.scripts]
@@ -19,6 +19,10 @@ hermes = "hermes.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["hermes", "hermes.*"]
+
+[tool.setuptools.package-data]
+# The UI's page: the Vite build of hermes/ui/web/ (ADR 0011), so installing needs no Node.
+"hermes.ui" = ["static/*.html", "static/assets/*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "hermes.__version__" }

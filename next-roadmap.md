@@ -6,7 +6,10 @@ in the README, or left open after a review.
 
 ## Todo
 
-- [ ] **Publish hermes to GitHub Packages as a container image.**
+- [ ] **Publish hermes to GitHub Packages as a container image.** *Dev images are done* (S6b
+  of proposal 0001): every green push to `main` or `rr/**` publishes
+  `ghcr.io/14spaseeva/hermes-tool:<next minor>-dev.<build>` and `:dev`, smoke-tested in CI.
+  Still to do: `:X.Y.Z` and `:latest` on a release tag, the README link test for the image.
   - **Why:** `v0.1.0` is published as a wheel on GitHub Releases, but the repo's *Packages*
     section is empty. GitHub Packages has no Python registry, so a container image on
     `ghcr.io` is the way to appear there.
@@ -41,5 +44,6 @@ in the README, or left open after a review.
 - [ ] **`release --push`:** push the new tag. Today `release` only creates it locally.
 - [ ] **Create prereleases**, for example `release --pre rc`. Needs an ADR next to ADR 0006,
   which today only covers finalising a prerelease.
-- [ ] **`--json` output** for pipelines.
-- [ ] **`hermes status`:** list every component with its current and next version.
+- [x] **`--json` output** for pipelines, on every command (S6).
+- [x] **`hermes status`:** list every component with its current and next version
+  (`--json` too). Slice S6 of [proposal 0001](docs/proposals/0001-release-ui.md).

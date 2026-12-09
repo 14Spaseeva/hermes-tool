@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import enum
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from hermes.core.changelog import render
@@ -13,6 +14,8 @@ from hermes.core.versioning import ReleasePlan, TagRef, current_release, plan_re
 
 
 class GitPort(Protocol):
+    top: Path  # the repository's top folder
+
     def components(self) -> list[str]: ...
 
     def annotated_tags(self, component: str) -> list[TagRef]: ...
@@ -30,6 +33,27 @@ class GitPort(Protocol):
     def tag_commit(self, name: str) -> str | None: ...
 
     def check_identity(self) -> None: ...
+
+    def has_identity(self) -> bool: ...
+
+    def git_dir(self) -> Path: ...
+
+    def delete_tag(self, name: str) -> None: ...
+
+    def bash(self) -> str: ...  # the bash command steps run with (Git's own on Windows)
+
+    # Used only by the optional built-in steps (S10).
+    def commit_paths(self, paths: list[str], message: str) -> str: ...
+
+    def reset_keep(self, commit: str) -> None: ...
+
+    def parent(self, commit: str) -> str: ...
+
+    def remote_url(self, remote: str) -> str | None: ...
+
+    def current_branch(self) -> str | None: ...
+
+    def push(self, remote: str, refspecs: list[str]) -> None: ...
 
     def create_tag(self, name: str, message: str, commit: str) -> None: ...
 
@@ -67,6 +91,21 @@ class Outcome(enum.Enum):
 
 
 @dataclass(frozen=True)
+class ComponentStatus:
+    name: str
+    released: bool  # False: no release tag yet, so `plan.current` is the 0.0.0 default
+    plan: ReleasePlan
+
+
+@dataclass(frozen=True)
+class RepoStatus:
+    head: str  # short hash
+    dirty: list[str]
+    identity: bool  # False: `release --apply` would fail, so a UI can disable Release up front
+    components: list[ComponentStatus]
+
+
+@dataclass(frozen=True)
 class ReleaseResult:
     outcome: Outcome
     plan: ReleasePlan
@@ -74,20 +113,42 @@ class ReleaseResult:
     tag: str | None = None
 
 
+def changelog_text(component: str, release_plan: ReleasePlan) -> str:
+    """The Markdown changelog of a release (ADR 0004), for layers above `app`."""
+    return render(component, release_plan)
+
+
 def plan(git: GitPort, component: str) -> ReleasePlan:
     """Whether to release, and the version (ADRs 0002 and 0006)."""
-    return _plan(git, component, for_changelog=False)
+    return _plan(git, component, for_changelog=False)[0]
+
+
+def component_status(git: GitPort, component: str) -> ComponentStatus:
+    """The plan, and whether the component was released before (`next-version --json`)."""
+    release_plan, released = _plan(git, component, for_changelog=False)
+    return ComponentStatus(component, released, release_plan)
+
+
+def status(git: GitPort) -> RepoStatus:
+    """Every component's plan, and the dirty tree, for a dashboard. Reads only (ADR 0009)."""
+    components = [component_status(git, name) for name in sorted(git.components())]
+    return RepoStatus(git.short(git.head()), git.dirty_paths(), git.has_identity(), components)
 
 
 def changelog_plan(git: GitPort, component: str) -> ReleasePlan:
     """The same release, listing every change since the last final release (ADR 0008)."""
-    return _plan(git, component, for_changelog=True)
+    return _plan(git, component, for_changelog=True)[0]
 
 
-def _plan(git: GitPort, component: str, *, for_changelog: bool) -> ReleasePlan:
+def require_component(git: GitPort, component: str) -> None:
     known = sorted(git.components())
     if component not in known:
         raise UnknownComponent(component, known)
+
+
+def _plan(git: GitPort, component: str, *, for_changelog: bool) -> tuple[ReleasePlan, bool]:
+    """The plan, and whether the component has been released before."""
+    require_component(git, component)
     tags = git.annotated_tags(component)
     found = current_release(component, tags)
     current = found[0] if found else SemVer(0, 0, 0)
@@ -98,8 +159,26 @@ def _plan(git: GitPort, component: str, *, for_changelog: bool) -> ReleasePlan:
     release_plan = plan_release(current, git.unreleased_commits(component, released))
     finals = [commit for version, commit in all_releases if not version.prerelease]
     if not for_changelog or release_plan.next is None or finals == released:
-        return release_plan
-    return with_changes(release_plan, git.unreleased_commits(component, finals))
+        return release_plan, found is not None
+    return with_changes(release_plan, git.unreleased_commits(component, finals)), found is not None
+
+
+def release_noop(git: GitPort, component: str) -> ReleaseResult | None:
+    """The outcomes that write nothing: already released at HEAD, or nothing to release.
+
+    ADR 0007: they come before every check, so a loop over all components stays idempotent;
+    the dirty-tree and identity checks only guard a tag that is about to be made.
+    """
+    return _noop(git, component, changelog_plan(git, component), git.short(git.head()))
+
+
+def _noop(git: GitPort, component: str, release_plan: ReleasePlan, head: str) -> ReleaseResult | None:
+    on_head = current_release(component, git.annotated_tags_at_head(component))
+    if on_head is not None:
+        return ReleaseResult(Outcome.ALREADY_RELEASED, release_plan, head, f"{component}/v{on_head[0]}")
+    if release_plan.next is None:
+        return ReleaseResult(Outcome.NOTHING_TO_RELEASE, release_plan, head)
+    return None
 
 
 def release(git: GitPort, component: str, *, apply: bool) -> ReleaseResult:
@@ -107,14 +186,9 @@ def release(git: GitPort, component: str, *, apply: bool) -> ReleaseResult:
     release_plan = changelog_plan(git, component)
     head_commit = git.head()
     head = git.short(head_commit)
-
-    # ADR 0007: the outcomes that write nothing come first, so a loop over all components
-    # stays idempotent; the dirty-tree check only guards a tag that is about to be made.
-    on_head = current_release(component, git.annotated_tags_at_head(component))
-    if on_head is not None:
-        return ReleaseResult(Outcome.ALREADY_RELEASED, release_plan, head, f"{component}/v{on_head[0]}")
-    if release_plan.next is None:
-        return ReleaseResult(Outcome.NOTHING_TO_RELEASE, release_plan, head)
+    noop = _noop(git, component, release_plan, head)
+    if noop is not None:
+        return noop
     dirty = git.dirty_paths()
     if dirty:
         raise DirtyTree(dirty)

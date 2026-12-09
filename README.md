@@ -8,7 +8,7 @@ git history since a component's last release tag and does three things:
 - writes a Markdown changelog for that version
 - creates the annotated release tag `<component>/vX.Y.Z`
 
-It replaces working out versions and changelogs by hand. At runtime it needs only Python 3.10+
+It replaces working out versions and changelogs by hand. At runtime it needs only Python 3.11+
 and git, with no other dependencies.
 
 ## Install
@@ -40,6 +40,23 @@ python3 -m pip install "$url"
 
 `pipx install <url or file>` works the same way and keeps `hermes` in its own environment.
 Installing a release wheel needs no build step and no other downloads.
+
+**As a container image.** Every green build of `main` (and of `rr/**` branches) is published to
+[GitHub Packages](https://github.com/14Spaseeva/hermes-tool/pkgs/container/hermes-tool) as a
+dev image, tagged `0.2.0-dev.<build number>` (the next minor after the last release) and
+`dev`. Mount the repository at `/repo`:
+
+```bash
+docker run --rm -v "$PWD:/repo" ghcr.io/14spaseeva/hermes-tool:dev next-version core
+docker run --rm -v "$PWD:/repo" \
+  -e GIT_COMMITTER_NAME="Your Name" -e GIT_COMMITTER_EMAIL=you@example.com \
+  ghcr.io/14spaseeva/hermes-tool:dev release core --apply   # tagging needs an identity
+```
+
+The image also runs the release UI (see "Release UI" below): `ui --host 0.0.0.0 --port 8080`
+on a mounted repository, or `staging` on a throwaway fixture.
+
+Dev images are for trying out unreleased work; for a stable version use the wheel above.
 
 **From source** (for development):
 
@@ -204,6 +221,12 @@ $ hermes changelog core
 | `hermes changelog <c>` | Markdown: *Breaking changes* / *Features* / *Fixes*, empty sections left out | With nothing to release, stdout is empty and `no release needed for <c>` goes to stderr |
 | `hermes release <c>` | `would create tag …` | Dry run: changes nothing |
 | `hermes release <c> --apply` | `created tag …` | Creates the annotated tag on HEAD |
+| `hermes run <c> [--apply]` | one line per pipeline step, then the line `release` prints | The release pipeline (ADR 0009). With no config it does exactly what `release` does, same exit codes. `--apply` keeps a run record in `.git/hermes/runs/`; a retry skips steps that passed in the same release (`--rerun STEP` or `--rerun all` to repeat them) |
+| `hermes run --all [--apply] [--stop-on-failure]` | each component's steps under `== <component>`, then one summary line | "Release all": one run per component, one at a time, in name order. A failure stops only that component (its error goes to stderr as `error: <component>: …`) unless `--stop-on-failure`; exit 1 if any failed. Running it again after a failure finishes what's left. `--json` gives `{"outcome", "runs": [...]}` |
+| `hermes run` with `.hermes/pipeline.toml` | as above, with the repository's own steps | Command steps (`run`, `preview`, `when`, `timeout`, placeholders, `HERMES_*` variables, `$HERMES_OUTPUT`) in any stage, optional built-ins (`uses = "hermes/changelog-file"`, `hermes/push-tag`, `hermes/github-release`) and steps from installed packages (`uses = "<owner>/<name>"`, entry point group `hermes.steps`): see [docs/examples/pipeline.toml](docs/examples/pipeline.toml), proposal 0001 and ADR 0010. A bad config is a usage error (exit 2) |
+| `hermes ui [--host H] [--port N] [--open] [--read-only]` | the page's URL, with its token | The release UI (S9): dashboard, preview, one-click release with live steps, retry, history. Listens on 127.0.0.1 unless `--host` says otherwise; every request needs the token (set it with `HERMES_UI_TOKEN`, 20+ characters, or get a random one). `--read-only` allows previews only. See "Release UI" |
+| `hermes status` | a table: each component, its current version (`-` if never released) and its next one (`none` if nothing to release) | Reads only; works on a dirty tree |
+| `hermes status --json` | `{"head", "dirty", "identity", "components": [{"component", "current", "next", "commits", "skipped"}]}` | `current`/`next` are `null` for never released / nothing to release; `dirty` lists tracked files with uncommitted changes; `identity` is `false` when `release --apply` would fail for lack of a committer identity |
 
 `release` can also print `already released <tag> at HEAD (…)` or `nothing to release for <c>`.
 Both mean there's nothing to do, and both exit 0.
@@ -215,6 +238,17 @@ Results go to **stdout**. Warnings and errors go to **stderr**, so this is safe:
 ```bash
 version=$(hermes next-version core)
 ```
+
+**JSON.** Every command takes `--json`. It changes stdout only: warnings, notes and errors
+stay on stderr, the exit codes below don't change, and stdout is empty on an error.
+
+| Command | stdout with `--json` |
+|---|---|
+| `next-version <c>` | `{"component", "current", "next", "commits", "skipped": [{"hash", "subject"}]}`, the same object as one entry of `status --json`; `current` is `null` if never released, `next` is `null` if nothing to release |
+| `changelog <c>` | `{"component", "next", "markdown"}`; both `null` with nothing to release |
+| `release <c> [--apply]` | `{"component", "outcome", "tag", "head"}`; `outcome` is `would_create`, `created`, `already_released` or `nothing_to_release`, and `tag` is `null` for the last one |
+| `run <c> [--apply]` | `{"component", "outcome", "tag", "head", "point_of_no_return", "failed_step", "steps": [{"stage", "name", "status", "summary"}]}`; `outcome` is one of `release`'s, or `failed`. Unlike the other commands, the report is printed even when the run fails (exit 1) |
+| `status` | see [Commands](#commands) |
 
 | Exit code | Meaning |
 |---|---|
@@ -276,7 +310,7 @@ python3 -m unittest discover -s tests -t . -v
 ```
 
 ```
-Ran 115 tests in 14.6s
+Ran 331 tests in 95.0s
 
 OK
 ```
@@ -287,15 +321,16 @@ bash and git. They never touch a local `fixture/`. Each test builds a fresh repo
 
 | Folder | Tests | What |
 |---|---|---|
-| `tests/acceptance/` | 59 | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures (the expected outputs live here), plus the tool's own version, release-tag check and README download link |
-| `tests/git/` | 25 | git edge cases, at least one per pitfall in [AGENTS.md](AGENTS.md): lightweight, nested and unreachable tags, merges, subdirectories, detached HEAD, shallow clones, empty repos |
-| `tests/unit/` | 31 | the pure core: semver, Conventional Commits, bumps, changelog rendering |
+| `tests/acceptance/` | 189 | the CLI as a subprocess on the `base`, `hotfix` and `prerelease` fixtures (the expected outputs live here), `hermes ui`'s JSON API and the staging script driven over HTTP, plus the tool's own version, release-tag check and README download link |
+| `tests/git/` | 35 | git edge cases, at least one per pitfall in [AGENTS.md](AGENTS.md): lightweight, nested and unreachable tags, merges, subdirectories, detached HEAD, shallow clones, empty repos |
+| `tests/unit/` | 107 | the pure core: semver, Conventional Commits, bumps, changelog rendering; the release pipeline engine and its run records, with fake steps |
 
 To try things by hand, build a fixture: `./make-fixture.sh fixture [base|hotfix|prerelease]`.
 
 ```
 hermes/cli.py        arguments, output, exit codes
 hermes/app.py        use cases: plan, release
+hermes/pipeline/     the release pipeline (ADR 0009): stages, steps, preview, run, run records
 hermes/core/         pure logic, no I/O: semver, commits, versioning, changelog
 hermes/git.py        the only module that runs git
 ```
@@ -303,9 +338,10 @@ hermes/git.py        the only module that runs git
 ### CI
 
 [.github/workflows/ci.yml](.github/workflows/ci.yml) runs the tests on Linux, macOS and Windows
-(Python 3.14), and on Linux with Python 3.10. All jobs pass. A green build also builds the wheel,
+(Python 3.14), and on Linux with Python 3.11, the oldest supported version (ADR 0010). All jobs pass. A green build also builds the wheel,
 smoke-tests the installed `hermes` command, and uploads the wheel as an artifact named after the
-build number (`hermes-build-<n>`).
+build number (`hermes-build-<n>`). The `ui` job rebuilds the UI page and fails if the committed
+`hermes/ui/static/` doesn't match its source.
 
 ### Releasing hermes itself
 
@@ -318,6 +354,54 @@ CI runs the tests and builds the wheel. Then
 [scripts/check-release-tag.sh](scripts/check-release-tag.sh) checks that the tag is exactly
 `v<__version__>`, and CI publishes the GitHub Release with the wheel attached.
 
+## Release UI
+
+`hermes ui` serves one page and a small JSON API from the Python standard library. **Release**
+(and **Release all**, one run per component) always previews first and only starts if every step can be done; the run's steps appear as
+they happen, a failed run has **Retry** (steps that passed don't run again), and **History**
+lists past runs from `.git/hermes/runs/`. One run at a time per server.
+
+| Where | How |
+|---|---|
+| Your machine | `hermes ui --open` inside the repository |
+| Docker, on your repository | `docker run --rm -p 8080:8080 -v "$PWD:/repo" ghcr.io/14spaseeva/hermes-tool:dev ui --host 0.0.0.0 --port 8080`, then open the printed URL with `localhost` in place of `0.0.0.0` |
+| Docker, staging | `docker run --rm -p 8080:8080 -e HERMES_UI_TOKEN=<20+ characters> ghcr.io/14spaseeva/hermes-tool:dev staging`: a fresh fixture whose `origin` is a bare repository in the container, with a `publish` step that pushes the tag there and a `notify` step, so the whole pipeline runs and nothing leaves the container ([scripts/staging.sh](scripts/staging.sh)) |
+| Render | a Web Service from the image `ghcr.io/14spaseeva/hermes-tool:dev` (add a registry credential while the package is private: a token with `read:packages`), Docker command `staging`, environment variable `HERMES_UI_TOKEN`, health check path `/healthz`. Render sets `PORT`. Open `https://<service>.onrender.com/?token=<token>`. `HERMES_READ_ONLY=1` allows previews only |
+
+**Staging on a real repository.** Set `HERMES_REPO` (for example
+`git@github.com:14Spaseeva/fixture-pipeline.git`) and `staging` clones it instead of building
+the fixture: full history, its own `.hermes/pipeline.toml`. Over SSH it needs `HERMES_SSH_KEY`,
+the private half of a **deploy key for that one repository** (`\n` in the value is read as a
+line break). For github.com the host keys come from GitHub's API; for another host set
+`HERMES_SSH_KNOWN_HOSTS`. `HERMES_REPO_BRANCH`, `HERMES_GIT_NAME` and `HERMES_GIT_EMAIL` are
+optional. Steps can push (`GIT_SSH_COMMAND` is set) but don't see the key. The image has
+`gh`, so a `hermes/github-release` step works when `GH_TOKEN` is set (a token that can create
+releases in that repository); without it, previews still pass and a real run fails at that step. With a write key,
+anyone holding the token can push tags to that repository: keep the token secret, or set
+`HERMES_READ_ONLY=1`.
+
+Only `/healthz` and the page's built JS and CSS (`/assets/`) need no token. The page sends
+the token in a header; a POST whose `Origin` isn't the server itself is refused, so another
+site can't start a release.
+
+### Changing the page
+
+The page is a React + TypeScript app with [shadcn/ui](https://ui.shadcn.com) in its default
+look, in [hermes/ui/web/](hermes/ui/web/) ([ADR 0011](docs/adr/0011-ui-react-shadcn.md)). Its
+build in `hermes/ui/static/` is committed and goes into the wheel, so installing or running
+hermes needs no Node. Changing the page needs Node 26 and npm:
+
+```bash
+cd hermes/ui/web
+npm ci
+npm run build     # type check, then build into hermes/ui/static/
+```
+
+Commit the rebuilt `hermes/ui/static/` with the source change; CI fails if they don't match.
+For live reload, run `hermes ui --port 8765` in a repository, then `npm run dev` here and open
+`http://localhost:5173/?token=<token>` (`/api` is proxied to port 8765). The build may hold JS
+and CSS only: the server serves nothing else under `/assets/`, and a test checks the build.
+
 ## Status and next steps
 
 Done: the three commands and every rule above, tested on all three fixture scenarios and
@@ -328,9 +412,6 @@ Not done yet:
 - **No `--push`:** `release` only creates the tag locally.
 - **No way to create prereleases** (for example `release --pre rc`). `hermes` reads them but
   never writes them.
-- **No machine-readable output** (`--json`) for pipelines.
-- **No command listing all components and their next versions** (for example
-  `hermes status`). The loop above covers releasing them all.
 ## Open work
 
 [#2 - Track ADR 0009: Release UI and pipeline](https://github.com/14Spaseeva/hermes-tool/issues/2)  
