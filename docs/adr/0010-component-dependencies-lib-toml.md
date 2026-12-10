@@ -1,6 +1,6 @@
 # 0010. Components declare exact dependency releases in `lib.toml`; `release` asks before releasing an unreleased one
 
-Status: proposed
+Status: accepted
 Date: 2026-12-10
 
 ## Context
@@ -82,3 +82,4 @@ i. Only `release` changes. `next-version` and `changelog` ignore dependencies. T
 
 ## History
 - 2026-12-10: proposed.
+- 2026-12-10: accepted.
