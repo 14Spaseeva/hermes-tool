@@ -5,7 +5,7 @@
 | Tool | Used for |
 |---|---|
 | **Claude Code** (VS Code extension, model Claude Opus 5.5) | analysing the brief and fixture, writing the plan, ADR drafts, tests and code, running tests, git operations |
-| **Claude Code subagents** | an independent read-only **reviewer** (instructions in [.claude/agents/reviewer.md](.claude/agents/reviewer.md)) after every slice: 6 review runs (S0–S5), their transcripts exported with the session's |
+| **Claude Code subagents** | an independent read-only **reviewer** (instructions in [.claude/agents/reviewer.md](.claude/agents/reviewer.md)) after every slice: 6 review runs (S0–S5), 3 more in the 2026-12-10 live session (S6–S7), their transcripts exported with the session's |
 
 ## Division of work
 
@@ -29,6 +29,16 @@
   After the time box, a code review raised the changelog after a prerelease; it became
   ADR 0008 (count from the last final release). Bug fixes that change an ADR are now recorded
   as a proposal inside that ADR, not as a new one, and every ADR ends with a History section.
+- **The live-session requirement (2026-12-10).** I added the component-dependencies
+  requirement to AGENTS.md. Claude stopped before coding and asked four questions. I chose:
+  - `components/<c>/lib.toml` as the manifest
+  - Python 3.11+ for stdlib `tomllib`
+  - "released" = the exact annotated tag reachable from HEAD
+  - a `[y/N]` prompt where "y" releases the dependency first, with `--yes` for CI
+
+  I rejected the first plan once: a dry run should warn too. I chose ADR number 0010 over 0009,
+  which issue #2 already uses, and I accepted the ADR. While the S6 review was still running,
+  I told Claude to go on with S7.
 - **Approval of the plan** ([docs/plan.md](docs/plan.md)) and of every commit. I told it to
   commit straight to `main` after its default of feature branches got in my way.
 
@@ -86,6 +96,17 @@
    jobs passed on the first run, including Windows, which until then had only been reasoned
    about.
 
+7. **Live session (S6–S7).** The same loop: the plan was approved first, then every new test
+   was seen failing for the right reason. The prompt was tested in-process with a fake
+   terminal, and shown by hand on a real one (`script`). A mutation check proved the test for
+   two required versions of one dependency. Three reviewer runs reported 6, 6 and 5 findings.
+   Every finding was fixed except two, which were accepted:
+   - the error says "cli is not ready for release", where the plan said "not ready for release"
+   - Ctrl-C while tags are being created can leave some tags; this is recorded in ADR 0010
+
+   **Not verified:** CI after the push, including the new oldest-Python job
+   (3.11, was 3.10). `gh` isn't installed here, so the run was not checked from the session.
+
 ## Where AI was wrong
 
 | What | How it was noticed |
@@ -101,9 +122,13 @@
 | A missing `git` binary was reported as "not a git repository" with the wrong exit code; a broken HEAD as "no commits yet" | Reviewer; tests reproduced both |
 | Porcelain parsing missed renames reported in git's worktree column; a missing committer identity surfaced as git's raw `fatal:` text, and only on `--apply` | Reviewer; reproduced in a scratch repo, then tests |
 | It told me a test had *caught* git's tag cleanup stripping `#` headings, but the fix was written in from the start | It corrected itself in the next message |
-| The `reviewer` subagent wasn't available because the session ran in the parent folder (on 2026-12-07 again, and the `/adr` skill too) | The tool call failed; a general-purpose agent with the same instructions was used. On 2026-12-07 the checks were done by hand and the skill's steps followed from its file |
+| The `reviewer` subagent wasn't available because the session ran in the parent folder (on 2026-12-07 and 2026-12-10 again, and the `/adr` skill too) | The tool call failed; a general-purpose agent with the same instructions was used. On 2026-12-07 the checks were done by hand. On both days the skill's steps were followed from its file |
 | The commit range was `<highest-tag>..HEAD` (in pitfall 5 and in the code), so a hotfix released on a maintenance branch and merged back was released again; no test covered it | A code review after the time box; a test reproduced it first, then the fix (ADR 0002, proposal 1) |
 | A commit landed on `docs/release-ui-proposal`: another agent had switched the shared checkout to that branch between two turns, and the branch wasn't checked before committing | The AI noticed right after the commit and asked; `main` was fast-forwarded to it without touching the other agent's checkout. Since then it works on `main` in a separate worktree |
+| S7's first version checked a dependency's own dependencies only after asking the first question, asked twice about a dependency shared by two others, and could tag one dependency before a "n" to the next question. The tests for "refuse before asking" couldn't tell the difference | Second live-session review; tests with a fake terminal reproduced it, then the graph was collected before any question |
+| It numbered the new ADR 0009 by the skill's rule, but README issue #2 already uses "ADR 0009" | It noticed while updating links, right after writing the ADR, and asked me |
+| The dry run said "--apply will ask" when the required tag existed on a commit HEAD can't reach; `--apply` then refused after the questions | Second review. At first it was accepted as a known gap, then the third review raised it again and it was fixed |
+| The first wording of that fix said "which HEAD can't reach" for a lightweight tag that is on HEAD | Two existing tests failed. Their expected values were kept and the wording was corrected |
 | The first draft of this file overclaimed: it listed the tag cleanup as a bug a test found, said transcripts were "included", and said in my voice that I had checked it | The S5 reviewer |
 
 A real bug that a planned test found in code that otherwise looked done: a **shallow clone
@@ -154,8 +179,9 @@ I set up the gates, but in practice I relied on the reviewer agent and the tests
 | `4a90808` | ADR 0008 proposed (changelog after a prerelease); `/adr` skill: bug fixes as proposals inside the ADR, History sections |
 | `6ce31bc` | ADR 0008 accepted and implemented |
 | — | This file updated; `hermes` released as `v0.1.1` |
-| — | 2026-12-10, live session: new requirement (component dependencies). Claude asked four design questions, the plan was approved after one change (dry run warns on stderr), then S6–S7 were built test-first. The reviewer subagent ran twice; its second review found that a dependency of a dependency was checked only after the first question, and a shared dependency was asked about twice. Both were fixed. ADR 0010 proposed |
-| — | Third review (low findings only), all fixed: a required tag that exists but doesn't count as released now refuses before any question, the cycle check remembers checked components, more tests, AGENTS.md ranges updated |
+| `99ac9af` | 2026-12-10, live session: S6–S7, component dependencies (`lib.toml`, prompt, `--yes`), Python 3.11+, ADR 0010 proposed, after two reviews |
+| `d7ededb` | Third review fixes: a required tag that exists but doesn't count as released refuses before any question; the cycle check remembers checked components; more tests; AGENTS.md ranges |
+| `be67712` | ADR 0010 accepted; pushed to `origin/main` |
 
 ## Transcripts
 
