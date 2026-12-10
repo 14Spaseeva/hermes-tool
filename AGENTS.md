@@ -19,7 +19,7 @@ default; refuses on a dirty tree; does nothing if HEAD already has a tag for tha
 | `README.md` | deliverable: how to install, run and test the tool |
 | `make-fixture.sh` | builds the test repo: `./make-fixture.sh <dir> [base\|hotfix\|prerelease]`. A verbatim copy of the script supplied with the brief, committed so tests and CI can run it; don't edit it |
 | `docs/adr/` | design decisions; `README.md` is the index, copy `template.md` |
-| `docs/plan.md` | the approved plan and its slices (S0–S5) |
+| `docs/plan.md` | the approved plan and its slices (S0–S7) |
 | `hermes/` | the tool: `cli.py`, `app.py`, `core/`, `git.py` |
 | `tests/` | `support/gitenv.py` (isolated git env, fixture builder, CLI runner), `acceptance/`, `git/`, `unit/` |
 | `AI-USAGE.md` | deliverable about how AI was used; has a running log (update it per slice) |
@@ -70,6 +70,10 @@ Dependencies point down only. The package names are a proposal, to be settled in
 | `core` | pure logic: Conventional Commit parser, `SemVer` and its ordering, bump calculation, changelog rendering. No I/O, no git, no printing | nothing |
 | `git` | `GitPort` and its `subprocess`-based implementation (runs the `git` CLI, no git library): list components, tags reachable from HEAD, commits per path, tree status, create a tag | `core` value types |
 
+- `core` returns warnings as data (e.g. commits it skipped); only `cli` decides where they are printed.
+- Tests: `core` gets fast unit tests with no git. `app` and `cli` get integration tests on a
+  fresh `make-fixture.sh` repo in a temporary folder.
+
 ### Component Dependencies 
 Requirements update (live session, Dec 10)
 'cli' is dependent on 'core'
@@ -80,11 +84,7 @@ Expectedd Behavior:
    manual approval from the user to release dependency. If not approved -- stop the 
    release process with warning not ready fo release cos of dependency is not ready.
 
-
-
-- `core` returns warnings as data (e.g. commits it skipped); only `cli` decides where they are printed.
-- Tests: `core` gets fast unit tests with no git. `app` and `cli` get integration tests on a
-  fresh `make-fixture.sh` repo in a temporary folder.
+Decided in ADR 0010 (`docs/adr/0010-component-dependencies-lib-toml.md`).
 
 ## Domain rules that are easy to get wrong
 
@@ -101,11 +101,11 @@ Expectedd Behavior:
 5. Commit messages that aren't Conventional Commits are skipped, with a warning on **stderr**;
    stdout must stay usable in scripts.
 6. Compare versions with real semver precedence (`rc.10` is greater than `rc.2`).
-7. Behaviour the brief leaves open is decided in ADRs 0001–0008 (`docs/adr/`): test runner,
+7. Behaviour the brief leaves open is decided in ADRs 0001–0008 and 0010 (`docs/adr/`): test runner,
    current version, dirty tree, changelog layout, `release` with nothing to release, bumping
-   after a prerelease, `release` check order, changelog range after a prerelease. Follow them;
-   don't re-decide. A question with no ADR: stop and propose one; don't decide it silently in
-   code.
+   after a prerelease, `release` check order, changelog range after a prerelease, component
+   dependencies. Follow them; don't re-decide. A question with no ADR: stop and propose one;
+   don't decide it silently in code.
 8. Exit codes: `0` success (including `none`, "already released", "nothing to release"); `1`
    refused or git failed (dirty tree, shallow clone, tag exists elsewhere); `2` usage error
    (unknown component, not a git repo, bad arguments).

@@ -47,7 +47,14 @@ def _changelog(git: SubprocessGit, args: argparse.Namespace) -> int:
 
 def _warn_pending(result: app.ReleaseResult) -> None:
     for dep in result.pending_deps:
-        if dep.releasable:
+        if dep.exists_on is not None:
+            print(
+                f"warning: dependency {dep.tag} is not released, but a tag with that name already "
+                f"exists on {dep.exists_on} (lightweight, or not reachable from HEAD); "
+                "--apply will refuse",
+                file=sys.stderr,
+            )
+        elif dep.releasable:
             print(
                 f"warning: dependency {dep.tag} is not released; "
                 "--apply will ask to release it first",

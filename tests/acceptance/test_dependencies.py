@@ -340,6 +340,12 @@ class SeveralDependencies(_Deps):
                                             f"created tag core/v2.0.0 at {head}",
                                             f"created tag cli/v3.0.0 at {head}"])
 
+    def test_a_dependency_released_on_the_way_records_its_own_requirements(self):
+        code, _, err = self.main("y\ny\n")
+        self.assertEqual(code, 0, err)
+        message = git(self.repo, "tag", "--list", "--format=%(contents)", "core/v2.0.0")
+        self.assertIn(f"Requires: web/v{self.web}", message)
+
     def test_saying_no_to_a_later_question_tags_nothing(self):
         before = self.tags()
         code, out, err = self.main("y\nn\n")
@@ -349,11 +355,50 @@ class SeveralDependencies(_Deps):
         self.assertEqual(self.tags(), before)
 
 
+class ConflictingRequirements(_Deps):
+    def test_two_versions_of_one_dependency_are_both_checked(self):
+        # core -> web X is fine and is visited first; cli -> web 9.0.0 can't be satisfied.
+        (self.repo / "components/web/src/fix.txt").write_text("fix\n", encoding="utf-8")
+        git(self.repo, "add", "-A", clock=1_800_000_030)
+        git(self.repo, "commit", "-q", "-m", "fix(web): status page typo", clock=1_800_000_030)
+        web = self.run_cli("next-version", "web").stdout.strip()
+        self.manifest("cli", '[dependencies]\ncore = "2.0.0"\nweb = "9.0.0"\n')
+        self.requires(web, component="core", on="web")
+        err = self.assertRefusedWithoutAsking()
+        self.assertIn("cli needs web/v9.0.0", err)
+
+
+class RequiredTagOnAnotherBranch(_Deps):
+    """The required tag exists, but HEAD can't reach it: releasing it now would clash."""
+
+    def setUp(self):
+        super().setUp()
+        self.requires("2.0.0")
+        git(self.repo, "checkout", "-q", "-b", "side")
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "chore: elsewhere", clock=1_800_001_000)
+        git(self.repo, "tag", "-a", "core/v2.0.0", "-m", "elsewhere")
+        self.elsewhere = git(self.repo, "rev-parse", "--short", "HEAD")
+        git(self.repo, "checkout", "-q", "main")
+
+    def test_dry_run_warns_that_apply_will_refuse(self):
+        result = self.run_cli("release", "cli")
+        self.assertEqual(result.code, 0, result.stderr)
+        self.assertIn(f"warning: dependency core/v2.0.0 is not released, but a tag with that name already "
+                      f"exists on {self.elsewhere} (lightweight, or not reachable from HEAD); --apply will refuse",
+                      result.stderr)
+        self.assertNotIn("will ask", result.stderr)
+
+    def test_apply_refuses_before_asking(self):
+        err = self.assertRefusedWithoutAsking()
+        self.assertIn(f"tag core/v2.0.0 already exists on {self.elsewhere}", err)
+
+
 class Interrupted(_Deps):
     def test_ctrl_c_at_the_prompt_refuses_cleanly(self):
         self.requires("2.0.0")
         before = self.tags()
         code, out, err = self.main("", stdin=_Interrupted())
+        self.assertIn("[y/N]", err)  # the interrupt really came at the prompt
         self.assertEqual(code, 1)
         self.assertNotIn("Traceback", err)
         self.assertIn("not ready for release", err)

@@ -109,6 +109,9 @@ class PendingDependency:
     component: str
     required: SemVer
     next: SemVer | None
+    # Where a tag with the required name already is, though it doesn't count as released
+    # (lightweight, or not reachable from HEAD): tagging it now would clash.
+    exists_on: str | None = None
 
     @property
     def tag(self) -> str:
@@ -116,8 +119,9 @@ class PendingDependency:
 
     @property
     def releasable(self) -> bool:
-        """ADR 0010 rule (e): approving only helps if the next release is the required one."""
-        return self.next == self.required
+        """ADR 0010 rule (e): approving only helps if the next release is the required one
+        and its tag name is still free."""
+        return self.next == self.required and self.exists_on is None
 
 
 class Outcome(enum.Enum):
@@ -194,13 +198,21 @@ def dependencies(git: GitPort, component: str) -> dict[str, SemVer]:
     return required
 
 
-def check_cycles(git: GitPort, component: str, _chain: tuple[str, ...] = ()) -> None:
+def check_cycles(git: GitPort, component: str) -> None:
     """Fail before anything is asked or tagged if the manifests form a cycle."""
-    chain = (*_chain, component)
+    _check_cycles(git, component, (), set())
+
+
+def _check_cycles(git: GitPort, component: str, chain: tuple[str, ...], done: set[str]) -> None:
+    # `done` holds components whose whole subgraph was already checked: without it a graph
+    # with many shared dependencies is walked once per path.
+    chain = (*chain, component)
     for name in sorted(dependencies(git, component)):
         if name in chain:
             raise DependencyCycle([*chain[chain.index(name):], name])
-        check_cycles(git, name, chain)
+        if name not in done:
+            _check_cycles(git, name, chain, done)
+    done.add(component)
 
 
 def pending_dependencies(
@@ -210,7 +222,9 @@ def pending_dependencies(
     pending = []
     for name, version in sorted(required.items()):
         if not is_released(name, version, git.annotated_tags(name)):
-            pending.append(PendingDependency(component, name, version, plan(git, name).next))
+            existing = git.tag_commit(f"{name}/v{version}")
+            exists_on = git.short(existing) if existing is not None else None
+            pending.append(PendingDependency(component, name, version, plan(git, name).next, exists_on))
     return pending
 
 
@@ -273,6 +287,9 @@ def release(git: GitPort, component: str, *, apply: bool, approve: Approve = _ne
         return ReleaseResult(Outcome.WOULD_CREATE, release_plan, head, tag, pending)
     # Every refusal, then every question, then the first tag: answering "y" is never
     # wasted, and answering "n" to any question leaves no tags behind.
+    for dep in pending:
+        if dep.exists_on is not None:
+            raise TagExists(dep.tag, dep.exists_on)
     mismatched = [dep for dep in pending if not dep.releasable]
     if mismatched:
         raise DependencyMismatch(mismatched)

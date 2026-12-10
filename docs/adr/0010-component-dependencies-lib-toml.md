@@ -32,7 +32,9 @@ d. **Approval.** `release <c> --apply` asks on stderr, when stdin is a terminal:
    released` and a hint about `--yes`, exit 1, and no tags. `--yes` approves ahead of time, for CI.
 e. **Approving only helps if it can work.** If the dependency's next version isn't the
    required version (or is `none`), `--apply` refuses with exit 1, even with `--yes`:
-   `<c> needs <dep>/vX.Y.Z but <dep>'s next version is A.B.C`.
+   `<c> needs <dep>/vX.Y.Z but <dep>'s next version is A.B.C`. The same goes when a tag with
+   the required name already exists but doesn't count as released (lightweight, or not
+   reachable from HEAD): `--apply` refuses with "tag … already exists on …" before asking.
 f. **Dry run** never prompts, and an unreleased or mismatched dependency doesn't make it fail. It
    prints the usual `would create tag …` on stdout, plus a `warning:` on stderr for each
    unreleased dependency, including those of unreleased dependencies: either `--apply will ask
@@ -45,7 +47,9 @@ g. **Check order** extends ADR 0007: … tag exists elsewhere → committer iden
    first, each after the ones it needs. Answering "n" to any question leaves no tags.
 h. Dependencies are resolved **recursively**. A **cycle** (including a component that depends on
    itself), an **unknown dependency component** or a **malformed `lib.toml`** is an error,
-   exit 1, with the manifest path or the cycle in the message.
+   exit 1, with the manifest path or the cycle in the message. The cycle check reads the
+   manifest of every component reachable through `[dependencies]`, released or not, so a
+   broken `lib.toml` anywhere in that graph blocks the release.
 i. Only `release` changes. `next-version` and `changelog` ignore dependencies. The tag message
    of a component with dependencies gets a `Requires: <dep>/vX.Y.Z` line per dependency.
 
@@ -67,12 +71,10 @@ i. Only `release` changes. `next-version` and `changelog` ignore dependencies. T
 
 ## Consequences
 - Python 3.10 users can't install new versions. CI checks 3.11 as the oldest version.
-- The dry run can be more optimistic than `--apply` in one edge case: the required tag
-  exists only on a commit HEAD can't reach. The dry run says "will ask", and `--apply` then
-  refuses with "tag exists on another commit" (exit 1, no tags).
 - Several unreleased dependencies are tagged one after another, after every question has been
-  answered. If tagging a later one fails (for example its tag exists elsewhere), the earlier
-  dependency tags stay, and the component itself is not tagged. Rerunning is safe.
+  answered. If tagging a later one still fails (for example git fails, or the user presses
+  Ctrl-C while tags are being created), the earlier dependency tags stay, and the component
+  itself is not tagged. Rerunning is safe. Ctrl-C at the prompt itself counts as "n".
 - Only exact versions: bumping a dependency means editing `lib.toml` and committing it.
 - Tests: `tests/unit/test_dependencies.py`, `tests/git/test_history.py` (`FilesAtHead`),
   `tests/acceptance/test_dependencies.py` (including the interactive prompt, in-process with
