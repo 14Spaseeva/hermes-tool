@@ -167,6 +167,28 @@ README (install, run, test), `AI-USAGE.md` with the running log, export transcri
 (wheel/zip) on `v*` tags. This settles the GitHub Packages open point in AGENTS.md (it has no
 PyPI registry).
 
+### S6. Component dependencies: manifest + refuse when unreleased (live session, 2026-12-10)
+Requirement added to AGENTS.md during the live session: `cli` depends on `core`. Decisions
+(ADR 0010, status proposed):
+(a) `components/<c>/lib.toml`, `[dependencies] core = "2.0.0"`, read from HEAD's tree;
+(b) stdlib `tomllib`, so Python 3.11+;
+(c) "released" = annotated `core/v2.0.0` reachable from HEAD;
+(d) `--apply` asks on a TTY, `y` releases the dependency first, `N` / no TTY without `--yes` →
+exit 1, no tags; (e) refuse if the dependency's next version isn't the required one;
+(f) dry run never prompts and warns on stderr, exit 0;
+(g) dependency check comes after the identity check (extends ADR 0007);
+(h) a cycle, an unknown dependency or a bad manifest → exit 1;
+(i) only `release` changes; the tag message gets `Requires: core/v2.0.0`.
+Tests: `tests/unit/test_dependencies.py`, `tests/git/test_history.py` (`FilesAtHead`),
+`tests/acceptance/test_dependencies.py`.
+
+### S7. Approval releases the dependency
+`--yes` and the `[y/N]` prompt on stderr; the dependency is tagged first, then the component.
+Mismatch, cycle (including self-dependency) and dirty tree refuse before any prompt or tag.
+Review fix: the whole dependency graph is collected before the first question, each
+dependency is asked about once, and nothing is tagged until every answer is `y`; Ctrl-C at
+the prompt means `n`.
+
 ## "Git pitfalls" section for AGENTS.md (S0)
 
 1. **Annotated only.** `git tag --merged` lists lightweight tags too. Use

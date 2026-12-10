@@ -45,17 +45,61 @@ def _changelog(git: SubprocessGit, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _release(git: SubprocessGit, args: argparse.Namespace) -> int:
-    result = app.release(git, args.component, apply=args.apply)
+def _warn_pending(result: app.ReleaseResult) -> None:
+    for dep in result.pending_deps:
+        if dep.releasable:
+            print(
+                f"warning: dependency {dep.tag} is not released; "
+                "--apply will ask to release it first",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"warning: {dep.dependent} needs {dep.tag} but {dep.component}'s next version "
+                f"is {dep.next or 'none'}; --apply will refuse",
+                file=sys.stderr,
+            )
+
+
+def _approver(yes: bool) -> app.Approve:
+    """ADR 0010 rule (d): --yes approves ahead of time; otherwise only a person at a terminal can."""
+
+    def approve(dep: app.PendingDependency) -> bool:
+        if yes:
+            return True
+        if not sys.stdin.isatty():
+            return False
+        # On stderr, not via input(): input() writes the prompt to stdout.
+        print(f"{dep.tag} is not released. Release it first? [y/N] ", end="", file=sys.stderr, flush=True)
+        try:
+            answer = sys.stdin.readline()
+        except KeyboardInterrupt:
+            # Nothing is tagged before every question is answered, so Ctrl-C is just "no".
+            print(file=sys.stderr)
+            return False
+        return answer.strip().lower() in ("y", "yes")
+
+    return approve
+
+
+def _report(result: app.ReleaseResult, component: str) -> None:
+    for dep in result.released_deps:
+        _report(dep, dep.tag.split("/v", 1)[0])
     _warn_skipped(result.plan)
     if result.outcome is app.Outcome.ALREADY_RELEASED:
         print(f"already released {result.tag} at HEAD ({result.head})")
     elif result.outcome is app.Outcome.NOTHING_TO_RELEASE:
-        print(f"nothing to release for {args.component}")
+        print(f"nothing to release for {component}")
     elif result.outcome is app.Outcome.WOULD_CREATE:
         print(f"would create tag {result.tag} at {result.head} (dry run; use --apply)")
+        _warn_pending(result)
     else:
         print(f"created tag {result.tag} at {result.head}")
+
+
+def _release(git: SubprocessGit, args: argparse.Namespace) -> int:
+    result = app.release(git, args.component, apply=args.apply, approve=_approver(args.yes))
+    _report(result, args.component)
     return EXIT_OK
 
 
@@ -77,6 +121,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     release.add_argument("component")
     release.add_argument("--apply", action="store_true", help="create the tag")
+    release.add_argument(
+        "--yes",
+        action="store_true",
+        help="with --apply, release unreleased dependencies first without asking (lib.toml)",
+    )
     release.set_defaults(handler=_release)
     return parser
 
@@ -99,6 +148,10 @@ def main(argv: list[str] | None = None) -> int:
         for path in error.paths:
             print(f"  {path}", file=sys.stderr)
         return EXIT_FAILED
-    except (app.TagExists, GitError) as error:
+    except app.DependencyNotReady as error:
+        print(f"error: {error}", file=sys.stderr)
+        print("hint: approve releasing it at the prompt, or pass --yes", file=sys.stderr)
+        return EXIT_FAILED
+    except (app.TagExists, app.BadManifest, app.DependencyMismatch, app.DependencyCycle, GitError) as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED

@@ -281,5 +281,32 @@ class Messages(_GitCase):
         self.assertIn("Ünïcödé stüff ☕", result.stderr)
 
 
+class FilesAtHead(_GitCase):
+    """Dependency manifests come from HEAD's tree, like components (pitfall 7, ADR 0010)."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.fresh()
+        (self.repo.path / "components/cli").mkdir(parents=True)
+        (self.repo.path / "components/cli/lib.toml").write_text('[dependencies]\ncore = "1.0.0"\n', encoding="utf-8")
+        self.repo.git("add", "-A")
+        self.repo.git("commit", "-q", "-m", "chore: add manifest")
+
+    def test_reads_the_committed_file_not_the_disk(self):
+        (self.repo.path / "components/cli/lib.toml").write_text('[dependencies]\ncore = "9.9.9"\n', encoding="utf-8")
+        text = SubprocessGit(self.repo.path).read_at_head("components/cli/lib.toml")
+        self.assertEqual(text, '[dependencies]\ncore = "1.0.0"\n')
+
+    def test_missing_file_is_none(self):
+        git = SubprocessGit(self.repo.path)
+        self.assertIsNone(git.read_at_head("components/core/lib.toml"))
+        self.assertIsNone(git.read_at_head("components/cli"))  # a directory is not a file
+
+    def test_uncommitted_file_is_none(self):
+        (self.repo.path / "components/core").mkdir(parents=True)
+        (self.repo.path / "components/core/lib.toml").write_text("", encoding="utf-8")
+        self.assertIsNone(SubprocessGit(self.repo.path).read_at_head("components/core/lib.toml"))
+
+
 if __name__ == "__main__":
     unittest.main()

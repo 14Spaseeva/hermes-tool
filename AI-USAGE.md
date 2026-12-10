@@ -154,6 +154,7 @@ I set up the gates, but in practice I relied on the reviewer agent and the tests
 | `4a90808` | ADR 0008 proposed (changelog after a prerelease); `/adr` skill: bug fixes as proposals inside the ADR, History sections |
 | `6ce31bc` | ADR 0008 accepted and implemented |
 | — | This file updated; `hermes` released as `v0.1.1` |
+| — | 2026-12-10, live session: new requirement (component dependencies). Claude asked four design questions, the plan was approved after one change (dry run warns on stderr), then S6–S7 were built test-first. The reviewer subagent ran twice; its second review found that a dependency of a dependency was checked only after the first question, and a shared dependency was asked about twice. Both were fixed. ADR 0010 proposed |
 
 ## Transcripts
 

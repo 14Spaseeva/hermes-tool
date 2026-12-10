@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import enum
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Callable, Protocol
 
 from hermes.core.changelog import render
 from hermes.core.commits import RawCommit
+from hermes.core.dependencies import ManifestError, is_released, parse_manifest
 from hermes.core.semver import SemVer
 from hermes.core.versioning import ReleasePlan, TagRef, current_release, plan_release, releases, with_changes
 
@@ -20,6 +21,8 @@ class GitPort(Protocol):
     def annotated_tags_at_head(self, component: str) -> list[TagRef]: ...
 
     def unreleased_commits(self, component: str, released: list[str]) -> list[RawCommit]: ...
+
+    def read_at_head(self, path: str) -> str | None: ...
 
     def head(self) -> str: ...
 
@@ -59,6 +62,64 @@ class TagExists(Exception):
         super().__init__(f"tag {name} already exists on {commit}; not overwriting it")
 
 
+class BadManifest(Exception):
+    """A component's lib.toml can't be used (ADR 0010)."""
+
+    def __init__(self, path: str, reason: str):
+        self.path = path
+        super().__init__(f"{path}: {reason}")
+
+
+class DependencyNotReady(Exception):
+    """ADR 0010: a required release isn't tagged and the user didn't approve releasing it."""
+
+    def __init__(self, component: str, tags: list[str]):
+        self.component = component
+        self.tags = tags
+        listed = ", ".join(tags)
+        super().__init__(
+            f"{component} is not ready for release: dependency {listed} is not released"
+        )
+
+
+class DependencyMismatch(Exception):
+    """ADR 0010 rule (e): releasing the dependency now would not give the required version."""
+
+    def __init__(self, pending: list[PendingDependency]):
+        self.pending = pending
+        super().__init__("; ".join(
+            f"{dep.dependent} needs {dep.tag} but {dep.component}'s next version is {dep.next or 'none'}"
+            for dep in pending
+        ))
+
+
+class DependencyCycle(Exception):
+    """ADR 0010 rule (h): no order of releases can satisfy a cycle."""
+
+    def __init__(self, chain: list[str]):
+        self.chain = chain
+        super().__init__(f"dependency cycle: {' -> '.join(chain)}")
+
+
+@dataclass(frozen=True)
+class PendingDependency:
+    """A required release that isn't tagged yet, and what the dependency would release now."""
+
+    dependent: str
+    component: str
+    required: SemVer
+    next: SemVer | None
+
+    @property
+    def tag(self) -> str:
+        return f"{self.component}/v{self.required}"
+
+    @property
+    def releasable(self) -> bool:
+        """ADR 0010 rule (e): approving only helps if the next release is the required one."""
+        return self.next == self.required
+
+
 class Outcome(enum.Enum):
     ALREADY_RELEASED = "already released"
     NOTHING_TO_RELEASE = "nothing to release"
@@ -72,6 +133,16 @@ class ReleaseResult:
     plan: ReleasePlan
     head: str  # short hash
     tag: str | None = None
+    pending_deps: tuple[PendingDependency, ...] = ()
+    # Dependencies released first, with the user's approval, in the order they were tagged.
+    released_deps: tuple[ReleaseResult, ...] = ()
+
+
+Approve = Callable[[PendingDependency], bool]
+
+
+def _never(_: PendingDependency) -> bool:
+    return False
 
 
 def plan(git: GitPort, component: str) -> ReleasePlan:
@@ -102,7 +173,75 @@ def _plan(git: GitPort, component: str, *, for_changelog: bool) -> ReleasePlan:
     return with_changes(release_plan, git.unreleased_commits(component, finals))
 
 
-def release(git: GitPort, component: str, *, apply: bool) -> ReleaseResult:
+def manifest_path(component: str) -> str:
+    return f"components/{component}/lib.toml"
+
+
+def dependencies(git: GitPort, component: str) -> dict[str, SemVer]:
+    """What `component` requires, from lib.toml in HEAD's tree (ADR 0010, pitfall 7)."""
+    path = manifest_path(component)
+    text = git.read_at_head(path)
+    if text is None:
+        return {}
+    try:
+        required = parse_manifest(text)
+    except ManifestError as error:
+        raise BadManifest(path, str(error)) from None
+    known = set(git.components())
+    for name in required:
+        if name not in known:
+            raise BadManifest(path, f"unknown component '{name}' in [dependencies]")
+    return required
+
+
+def check_cycles(git: GitPort, component: str, _chain: tuple[str, ...] = ()) -> None:
+    """Fail before anything is asked or tagged if the manifests form a cycle."""
+    chain = (*_chain, component)
+    for name in sorted(dependencies(git, component)):
+        if name in chain:
+            raise DependencyCycle([*chain[chain.index(name):], name])
+        check_cycles(git, name, chain)
+
+
+def pending_dependencies(
+    git: GitPort, component: str, required: dict[str, SemVer]
+) -> list[PendingDependency]:
+    """Required releases that have no tag reachable from HEAD (ADR 0010 rule (c))."""
+    pending = []
+    for name, version in sorted(required.items()):
+        if not is_released(name, version, git.annotated_tags(name)):
+            pending.append(PendingDependency(component, name, version, plan(git, name).next))
+    return pending
+
+
+def all_pending_dependencies(
+    git: GitPort, component: str, required: dict[str, SemVer]
+) -> list[PendingDependency]:
+    """Every unreleased dependency, including those of unreleased dependencies, each once,
+    in an order that can be tagged: a dependency comes after the ones it needs.
+
+    Collected before anything is asked, so every refusal can come first (ADR 0010 rule (g)).
+    Call `check_cycles` first: this walk assumes there are none.
+    """
+    order: list[PendingDependency] = []
+    seen: set[tuple[str, SemVer]] = set()
+
+    def visit(name: str, needs: dict[str, SemVer]) -> None:
+        for dep in pending_dependencies(git, name, needs):
+            # Keyed by version too: two different requirements on one component must both
+            # be checked, and at most one of them can be its next version.
+            key = (dep.component, dep.required)
+            if key in seen:
+                continue
+            seen.add(key)
+            visit(dep.component, dependencies(git, dep.component))
+            order.append(dep)
+
+    visit(component, required)
+    return order
+
+
+def release(git: GitPort, component: str, *, apply: bool, approve: Approve = _never) -> ReleaseResult:
     """Spec rule 11. Dry run unless `apply`; safe to run again."""
     release_plan = changelog_plan(git, component)
     head_commit = git.head()
@@ -125,7 +264,25 @@ def release(git: GitPort, component: str, *, apply: bool) -> ReleaseResult:
         raise TagExists(tag, git.short(existing))
     # In the dry run too: "would create" should mean --apply will work.
     git.check_identity()
+    # ADR 0010 rule (g): after every check of this component's own tag, so a dirty tree or
+    # a clash refuses before anyone is asked to release a dependency.
+    required = dependencies(git, component)
+    check_cycles(git, component)
+    pending = tuple(all_pending_dependencies(git, component, required))
     if not apply:
-        return ReleaseResult(Outcome.WOULD_CREATE, release_plan, head, tag)
-    git.create_tag(tag, f"Release {tag}\n\n{render(component, release_plan)}", head_commit)
-    return ReleaseResult(Outcome.CREATED, release_plan, head, tag)
+        return ReleaseResult(Outcome.WOULD_CREATE, release_plan, head, tag, pending)
+    # Every refusal, then every question, then the first tag: answering "y" is never
+    # wasted, and answering "n" to any question leaves no tags behind.
+    mismatched = [dep for dep in pending if not dep.releasable]
+    if mismatched:
+        raise DependencyMismatch(mismatched)
+    for dep in pending:
+        if not approve(dep):
+            raise DependencyNotReady(component, [dep.tag])
+    # `pending` lists a dependency after the ones it needs, so each of these finds its own
+    # dependencies already tagged and has nothing left to ask.
+    released = [release(git, dep.component, apply=True) for dep in pending]
+    requires = "".join(f"Requires: {name}/v{version}\n" for name, version in sorted(required.items()))
+    header = f"Release {tag}\n\n" + (f"{requires}\n" if requires else "")
+    git.create_tag(tag, header + render(component, release_plan), head_commit)
+    return ReleaseResult(Outcome.CREATED, release_plan, head, tag, released_deps=tuple(released))

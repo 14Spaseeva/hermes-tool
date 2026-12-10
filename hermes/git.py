@@ -169,6 +169,19 @@ class SubprocessGit:
                 commits.append(RawCommit(short_hash, message.strip()))
         return commits
 
+    def read_at_head(self, path: str) -> str | None:
+        """A file's contents in HEAD's tree, or None if HEAD has no such file (pitfall 7)."""
+        # ls-tree first: `cat-file` on a missing path fails the same way as a broken repo.
+        out = self._git("ls-tree", "-z", "HEAD", "--", path)
+        entry = out.split("\0", 1)[0]
+        if not entry:
+            return None
+        info, _ = entry.split("\t", 1)
+        _, object_type, blob = info.split(" ")
+        if object_type != "blob":
+            return None
+        return self._git("cat-file", "blob", blob)
+
     def head(self) -> str:
         return self._git("rev-parse", "HEAD").strip()
 

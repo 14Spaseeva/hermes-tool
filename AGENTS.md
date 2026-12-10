@@ -70,6 +70,18 @@ Dependencies point down only. The package names are a proposal, to be settled in
 | `core` | pure logic: Conventional Commit parser, `SemVer` and its ordering, bump calculation, changelog rendering. No I/O, no git, no printing | nothing |
 | `git` | `GitPort` and its `subprocess`-based implementation (runs the `git` CLI, no git library): list components, tags reachable from HEAD, commits per path, tree status, create a tag | `core` value types |
 
+### Component Dependencies 
+Requirements update (live session, Dec 10)
+'cli' is dependent on 'core'
+Expectedd Behavior: 
+0) Main components it should specify the vesion of dependency (eg cli/v3.0.0+core/v2.0.0). 
+   E.g. lib.toml file. 
+1) App should check if the dependency component is released. If not released -- it requires 
+   manual approval from the user to release dependency. If not approved -- stop the 
+   release process with warning not ready fo release cos of dependency is not ready.
+
+
+
 - `core` returns warnings as data (e.g. commits it skipped); only `cli` decides where they are printed.
 - Tests: `core` gets fast unit tests with no git. `app` and `cli` get integration tests on a
   fresh `make-fixture.sh` repo in a temporary folder.

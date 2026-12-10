@@ -8,7 +8,7 @@ git history since a component's last release tag and does three things:
 - writes a Markdown changelog for that version
 - creates the annotated release tag `<component>/vX.Y.Z`
 
-It replaces working out versions and changelogs by hand. At runtime it needs only Python 3.10+
+It replaces working out versions and changelogs by hand. At runtime it needs only Python 3.11+
 and git, with no other dependencies.
 
 ## Install
@@ -196,6 +196,34 @@ $ hermes changelog core
 
 `hermes` never creates prerelease tags itself.
 
+### Dependencies between components
+
+A component can require an exact release of another component in `components/<c>/lib.toml`
+([ADR 0010](docs/adr/0010-component-dependencies-lib-toml.md)). The file is read from HEAD's commit, not from disk, so commit it:
+
+```toml
+# components/cli/lib.toml
+[dependencies]
+core = "2.0.0"
+```
+
+`release cli` then checks that an annotated `core/v2.0.0` tag is reachable from HEAD. If it isn't:
+
+- the dry run still succeeds, and warns on stderr: `warning: dependency core/v2.0.0 is not
+  released; --apply will ask to release it first`
+- `release cli --apply` asks on a terminal: `core/v2.0.0 is not released. Release it first? [y/N]`.
+  Answer `y` and it tags `core/v2.0.0`, then `cli/v3.0.0`. Answer anything else, or run it without
+  a terminal, and it stops with `not ready for release` (exit 1) and tags nothing
+- `--yes` approves ahead of time, for CI: `hermes release cli --apply --yes`
+
+Dependencies of dependencies are followed too. `--apply` checks everything before it asks
+anything, asks once per dependency, and tags nothing until every answer is `y`. It refuses
+(exit 1) even with `--yes` when releasing a dependency now would not give the required
+version (core's next version isn't 2.0.0). Both the dry run and `--apply` fail (exit 1)
+when the manifests form a cycle, or when a `lib.toml` is malformed or names an unknown
+component. The `cli` tag message records
+`Requires: core/v2.0.0`. `next-version` and `changelog` ignore dependencies.
+
 ## Commands
 
 | Command | stdout | Notes |
@@ -204,6 +232,7 @@ $ hermes changelog core
 | `hermes changelog <c>` | Markdown: *Breaking changes* / *Features* / *Fixes*, empty sections left out | With nothing to release, stdout is empty and `no release needed for <c>` goes to stderr |
 | `hermes release <c>` | `would create tag …` | Dry run: changes nothing |
 | `hermes release <c> --apply` | `created tag …` | Creates the annotated tag on HEAD |
+| `hermes release <c> --apply --yes` | `created tag …` per tag | Also releases unreleased dependencies first, without asking |
 
 `release` can also print `already released <tag> at HEAD (…)` or `nothing to release for <c>`.
 Both mean there's nothing to do, and both exit 0.
@@ -219,7 +248,7 @@ version=$(hermes next-version core)
 | Exit code | Meaning |
 |---|---|
 | 0 | success, including `none`, "nothing to release" and "already released" |
-| 1 | refused or failed: uncommitted changes, shallow clone, the version tag already exists on another commit, no git committer identity, a git error |
+| 1 | refused or failed: uncommitted changes, shallow clone, the version tag already exists on another commit, no git committer identity, an unreleased dependency not approved, a dependency that can't be released at the required version, a dependency cycle, a bad `lib.toml`, a git error |
 | 2 | usage error: unknown component, not a git repository, a repository with no commits, bad arguments |
 
 To release every component that needs it, run a loop like this. It's safe to rerun, because
@@ -303,7 +332,7 @@ hermes/git.py        the only module that runs git
 ### CI
 
 [.github/workflows/ci.yml](.github/workflows/ci.yml) runs the tests on Linux, macOS and Windows
-(Python 3.14), and on Linux with Python 3.10. All jobs pass. A green build also builds the wheel,
+(Python 3.14), and on Linux with Python 3.11. All jobs pass. A green build also builds the wheel,
 smoke-tests the installed `hermes` command, and uploads the wheel as an artifact named after the
 build number (`hermes-build-<n>`).
 
