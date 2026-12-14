@@ -207,6 +207,8 @@ A component can require an exact release of another component in `components/<c>
 core = "2.0.0"
 ```
 
+The version must be exact and complete: ranges (`^2.0.0`) and short forms (`2.0`) are rejected.
+
 `release cli` then checks that an annotated `core/v2.0.0` tag is reachable from HEAD. If it isn't:
 
 - the dry run still succeeds, and warns on stderr: `warning: dependency core/v2.0.0 is not
@@ -219,7 +221,8 @@ core = "2.0.0"
 Dependencies of dependencies are followed too. `--apply` checks everything before it asks
 anything, asks once per dependency, and tags nothing until every answer is `y`. It refuses
 (exit 1) even with `--yes` when releasing a dependency now would not give the required
-version (core's next version isn't 2.0.0). Both the dry run and `--apply` fail (exit 1)
+version (core's next version isn't 2.0.0), or when a `core/v2.0.0` tag already exists but
+doesn't count as released (it's lightweight, or not reachable from HEAD). Both the dry run and `--apply` fail (exit 1)
 when the manifests form a cycle, or when a `lib.toml` is malformed or names an unknown
 component. The `cli` tag message records
 `Requires: core/v2.0.0`. `next-version` and `changelog` ignore dependencies.
@@ -367,7 +370,8 @@ Not done yet:
 [#4 - Add a Python linter to CI](https://github.com/14Spaseeva/hermes-tool/issues/4)  
 [#5 - Create prereleases from the CLI](https://github.com/14Spaseeva/hermes-tool/issues/5)  
 [#6 - Add a direct push option for releases](https://github.com/14Spaseeva/hermes-tool/issues/6)  
-[#7 - Reconcile README and AI usage with current project status](https://github.com/14Spaseeva/hermes-tool/issues/7)
+[#7 - Reconcile README and AI usage with current project status](https://github.com/14Spaseeva/hermes-tool/issues/7)  
+[#10 - Track ADR 0010: Component dependencies in lib.toml](https://github.com/14Spaseeva/hermes-tool/issues/10)
 
 ## License
 
