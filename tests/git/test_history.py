@@ -288,7 +288,9 @@ class FilesAtHead(_GitCase):
         super().setUp()
         self.repo = self.fresh()
         (self.repo.path / "components/cli").mkdir(parents=True)
-        (self.repo.path / "components/cli/lib.toml").write_text('[dependencies]\ncore = "1.0.0"\n', encoding="utf-8")
+        # newline="\n": on Windows the default would commit CRLF, and read_at_head returns exact bytes.
+        (self.repo.path / "components/cli/lib.toml").write_text(
+            '[dependencies]\ncore = "1.0.0"\n', encoding="utf-8", newline="\n")
         self.repo.git("add", "-A")
         self.repo.git("commit", "-q", "-m", "chore: add manifest")
 
